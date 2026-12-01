@@ -6,7 +6,8 @@
 //
 // Claude's replies are asked for here too, and read to their end whatever happens to the page that
 // asked: a phone that loses its signal, or puts the page away, asks for the rest of the same reply
-// once it can, from where it had got to. See `ask` below.
+// once it can, from where it had got to. See `ask` below. While one comes, Claude can look through
+// the user's other conversations here, and only theirs (`#tool`).
 //
 // A conversation only ever grows at the end or loses turns from the end (see chat/index.html), so a
 // save says how many of the stored messages stay and which follow them. Each save also names the
@@ -16,7 +17,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import Anthropic from '@anthropic-ai/sdk';
-import { buildChatRequest, checkChatInput, costOf } from '../../chat/chat.js';
+import { buildChatRequest, checkChatInput, costOf, keepable, addUsage, MAX_TOOL_ROUNDS } from '../../chat/chat.js';
 
 // The files a user's messages carry
 export const filesIn = (messages) => [...new Set(messages.flatMap((m) => m.role === 'user' && Array.isArray(m.content) ? m.content : [])
@@ -37,6 +38,16 @@ const BEAT = 15000;                        // a blank line after this long witho
 const STATUS = { invalid_request_error: 400, authentication_error: 401, permission_error: 403, not_found_error: 404,
   request_too_large: 413, rate_limit_error: 429, api_error: 500, overloaded_error: 529 };
 const encoder = new TextEncoder();
+const READ_LIMIT = 24000, READ_EACH = 6000;   // characters of a conversation Claude reads at a time, and of one message in it
+// A day and time in the user's time zone, which the page sends: 2026-11-30, or 2026-11-30 21:04
+function dater(tz) {
+  let zone = 'UTC';
+  try { new Intl.DateTimeFormat('en-CA', { timeZone: tz }); zone = tz; } catch {}
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return (t, withTime) => (t ? day.format(t) + (withTime ? ' ' + time.format(t) : '') : 'unknown');
+}
+const lowered = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());   // as SQLite's lower() does, letters A to Z only
 
 // The words of a message a search looks in: what the user wrote and the names of their files, and
 // Claude's replies; not the thinking, the time notes or the search results
@@ -93,17 +104,17 @@ export class ChatStore extends DurableObject {
     const ids = filesIn(input.messages);
     if (ids.length && !this.owns(ids)) return answer(403, 'not_your_file');
     this.#tidy();
-    const stream = new Anthropic({ apiKey: this.env.ANTHROPIC_API_KEY }).beta.messages.stream(buildChatRequest(input));
+    const client = new Anthropic({ apiKey: this.env.ANTHROPIC_API_KEY }), stream = client.beta.messages.stream(buildChatRequest(input));
     try {
       await stream.withResponse();   // an API error (a bad key, an overload) is answered as such, before any line
     } catch (e) {
       return apiAnswer(e);
     }
     if (this.#reply(id)) { stream.abort(); return this.follow(id, 0); }   // asked twice at once: the first one stays
-    const r = { lines: [], state: 'running', saved: 0, parts: 0, waiting: new Set(), stream, started: Date.now(), stopped: false };
+    const r = { lines: [], state: 'running', saved: 0, parts: 0, waiting: new Set(), client, stream, started: Date.now(), stopped: false };
     this.replies.set(id, r);
     this.sql.exec('INSERT INTO replies (id, started, state, lines) VALUES (?, ?, ?, 0)', id, r.started, r.state);
-    this.ctx.waitUntil(this.#run(id, r, input.model, user));
+    this.ctx.waitUntil(this.#run(id, r, input, user));
     return this.follow(id, 0);
   }
 
@@ -171,13 +182,49 @@ export class ChatStore extends DurableObject {
     return r;
   }
 
-  // Reads a reply to its end, line by line, saving as it goes; then puts what it cost on the user's month
-  async #run(id, r, model, user) {
-    let seen = null;
-    r.stream.on('streamEvent', (e, snapshot) => { seen = snapshot; });
+  // Reads a reply to its end, line by line, saving as it goes; then puts what it cost on the user's
+  // month. When Claude asks for one of the tools that look through the user's other conversations,
+  // they are looked up here, and the reply goes on in a request of its own, with the results; the
+  // page gets one reply all the same: the requests' events follow on, with the results between them
+  // as a block of the page's own (see toApi in chat/chat.js), and the reply ends with the usage of
+  // them all. After MAX_TOOL_ROUNDS of them, Claude answers without tools.
+  async #run(id, r, input, user) {
+    const req = buildChatRequest(input);
+    let messages = req.messages, offset = 0, usage = null, cost = 0, searches = 0, end = null, seen = null, last = null;
     const saving = setInterval(() => this.#save(id, r), SAVE_EVERY);
     try {
-      for await (const event of r.stream) this.#push(r, JSON.stringify(event));
+      for (let round = 0; ; round++) {
+        if (round) r.stream = r.client.beta.messages.stream({ ...req, messages, ...(round >= MAX_TOOL_ROUNDS ? { tool_choice: { type: 'none' } } : {}) });
+        r.stream.on('streamEvent', (e, snapshot) => { seen = snapshot; });
+        for await (const event of r.stream) {
+          if (event.type === 'message_start') { if (!round) this.#push(r, JSON.stringify(event)); }
+          else if (event.type === 'message_delta') end = event;
+          else if (event.type !== 'message_stop') this.#push(r, JSON.stringify(offset && typeof event.index === 'number' ? { ...event, index: event.index + offset } : event));
+        }
+        const msg = last = await r.stream.finalMessage();
+        seen = null;
+        usage = addUsage(usage, msg.usage);
+        cost += costOf(input.model, msg.usage) || 0;
+        searches += (msg.usage.server_tool_use && msg.usage.server_tool_use.web_search_requests) || 0;
+        if (r.stopped) throw new Error('stopped');   // stopped between two requests
+        const calls = msg.content.filter((b) => b.type === 'tool_use');
+        if (msg.stop_reason !== 'tool_use' || !calls.length) break;
+        const answers = calls.map((c) => [c, this.#tool(c, input)]);
+        const block = {
+          type: 'tool_results',
+          results: answers.map(([c, a]) => ({ type: 'tool_result', tool_use_id: c.id, content: a.text, ...(a.error ? { is_error: true } : {}) })),
+          seen: Object.fromEntries(answers.map(([c, a]) => [c.id, a.seen])),
+          usage: msg.usage,
+        };
+        const at = offset + msg.content.length;
+        this.#push(r, JSON.stringify({ type: 'content_block_start', index: at, content_block: block }));
+        this.#push(r, JSON.stringify({ type: 'content_block_stop', index: at }));
+        offset = at + 1;
+        messages = messages.concat([{ role: 'assistant', content: JSON.parse(JSON.stringify(keepable(msg.content))) }, { role: 'user', content: block.results }]);
+      }
+      end = end || { type: 'message_delta', delta: { stop_reason: last.stop_reason, stop_sequence: last.stop_sequence ?? null }, usage: {} };
+      this.#push(r, JSON.stringify({ ...end, usage: { ...end.usage, ...usage } }));
+      this.#push(r, JSON.stringify({ type: 'message_stop' }));
       r.state = 'done';
     } catch (e) {
       // Stopped by the page; cut off on the way from the API; or an error the API sent partway
@@ -191,12 +238,48 @@ export class ChatStore extends DurableObject {
       this.#save(id, r);
       this.#wake(r);
     }
-    // What it cost, from its usage: all of it, or, stopped partway, as far as it got
-    const u = (r.stream.receivedMessages.at(-1) || seen || {}).usage;
+    // What it cost: each request by its usage, and one stopped partway as far as it got
+    const u = seen && seen.usage;
     if (u) {
-      await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts'))
-        .spend(user, costOf(model, u) || 0, (u.server_tool_use && u.server_tool_use.web_search_requests) || 0, 1).catch(() => {});
+      cost += costOf(input.model, u) || 0;
+      searches += (u.server_tool_use && u.server_tool_use.web_search_requests) || 0;
     }
+    if (usage || u) await this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts')).spend(user, cost, searches, 1).catch(() => {});
+  }
+
+  // What Claude asked of the user's other conversations: { text } for it, and `seen`, what the page
+  // shows of it. Never the conversation the reply is in, which Claude has already.
+  #tool(call, input) {
+    const here = typeof input.chat === 'string' ? input.chat : '', q = (call && call.input) || {}, when = dater(input.tz);
+    if (call.name === 'search_conversations') {
+      const terms = String(q.query || '').trim().split(/\s+/).filter(Boolean).slice(0, 5);
+      if (!terms.length) return { text: 'Give some words to look for.', error: true, seen: { query: '', found: 0 } };
+      const hits = this.find(terms, here);
+      return {
+        text: hits.length ? hits.map((h) => [`id: ${h.id}`, `title: ${h.title}`, `date: ${when(h.updated)}`, h.snippet && `snippet: ${h.snippet}`].filter(Boolean).join('\n')).join('\n\n')
+          : `No other conversation has ${terms.map((t) => `"${t}"`).join(' and ')} in it.`,
+        seen: { query: terms.join(' '), found: hits.length },
+      };
+    }
+    if (call.name === 'read_conversation') {
+      const id = String(q.id || ''), chat = id && id !== here ? this.read(id) : null;
+      if (!chat) return { text: id && id === here ? 'That is this conversation, which you have already.' : `No conversation has the id "${id}".`, error: true, seen: { id } };
+      const from = Math.max(0, Math.floor(Number(q.from)) || 0), out = [`title: ${chat.title}`, `last message: ${when(chat.updated, true)}`, ''];
+      let size = 0, next = -1;
+      for (let i = from; i < chat.messages.length; i++) {
+        const m = chat.messages[i];
+        if (m.role === 'system') continue;
+        let words = wordsOf(m);
+        if (words.length > READ_EACH) words = words.slice(0, READ_EACH) + '…(cut)';
+        const line = `[${i}] ${m.role}${m.role === 'user' && m.at ? ` (${when(m.at, true)})` : ''}: ${words}`;
+        if (size && size + line.length > READ_LIMIT) { next = i; break; }
+        out.push(line);
+        size += line.length;
+      }
+      if (next >= 0) out.push('', `(more: call read_conversation again with from: ${next})`);
+      return { text: out.join('\n'), seen: { id, title: chat.title } };
+    }
+    return { text: `There is no tool called ${call.name}.`, error: true, seen: {} };
   }
 
   #push(r, line) {
@@ -252,12 +335,28 @@ export class ChatStore extends DurableObject {
   // without their words, so that the page can look again
   search(q) {
     const pending = this.index(INDEX_EACH);
-    const like = '%' + q.replace(/[\\%_]/g, (c) => '\\' + c) + '%', hits = new Map();
-    for (const r of this.sql.exec("SELECT id FROM chats WHERE title LIKE ? ESCAPE '\\' ORDER BY updated DESC", like)) hits.set(r.id, '');
-    for (const r of this.sql.exec("SELECT m.chat, m.words FROM messages m JOIN chats c ON c.id = m.chat WHERE m.words LIKE ? ESCAPE '\\' ORDER BY c.updated DESC, m.i LIMIT 500", like)) {
+    const k = lowered(q), hits = new Map();
+    // instr, not LIKE: a LIKE pattern has at most 50 bytes, 16 Chinese characters
+    for (const r of this.sql.exec('SELECT id FROM chats WHERE instr(lower(title), ?) > 0 ORDER BY updated DESC', k)) hits.set(r.id, '');
+    for (const r of this.sql.exec('SELECT m.chat, m.words FROM messages m JOIN chats c ON c.id = m.chat WHERE instr(lower(m.words), ?) > 0 ORDER BY c.updated DESC, m.i LIMIT 500', k)) {
       if (!hits.get(r.chat)) hits.set(r.chat, snippet(r.words, q));
     }
     return { hits: [...hits].map(([id, text]) => ({ id, snippet: text })), pending };
+  }
+
+  // For Claude's search_conversations: the conversations other than `except` with every one of
+  // `terms` in their title or their words, the latest first, at most 10, each with its title, its
+  // time, and a longer snippet of its first message with the first term. Older messages get their
+  // words first, all of them.
+  find(terms, except) {
+    for (let i = 0; i < 20 && this.index(500) > 0; i++);   // up to 10,000 a search, a few hundred milliseconds
+    const ks = terms.map(lowered), has = '(instr(lower(c.title), ?) > 0 OR EXISTS (SELECT 1 FROM messages m WHERE m.chat = c.id AND instr(lower(m.words), ?) > 0))';
+    const found = this.sql.exec(`SELECT c.id, c.title, c.updated FROM chats c WHERE c.id != ? AND ${ks.map(() => has).join(' AND ')} ORDER BY c.updated DESC LIMIT 10`,
+      except, ...ks.flatMap((k) => [k, k])).toArray();
+    return found.map((c) => {
+      const first = this.sql.exec('SELECT words FROM messages WHERE chat = ? AND instr(lower(words), ?) > 0 ORDER BY i LIMIT 1', c.id, ks[0]).toArray()[0];
+      return { ...c, snippet: first ? snippet(first.words, terms[0], 40, 200) : '' };
+    });
   }
 
   // Every conversation without its messages, the latest first. Each look at the list also gives a few
@@ -348,9 +447,9 @@ export class ChatStore extends DurableObject {
 }
 
 // Some of the words around the first place q is, without regard to case
-function snippet(words, q) {
+function snippet(words, q, before = 16, after = 44) {
   const at = words.toLowerCase().indexOf(q.toLowerCase());
-  if (at < 0) return words.slice(0, 60);
-  const from = Math.max(0, at - 16), to = Math.min(words.length, at + q.length + 44);
+  if (at < 0) return words.slice(0, before + after);
+  const from = Math.max(0, at - before), to = Math.min(words.length, at + q.length + after);
   return (from ? '…' : '') + words.slice(from, to).replace(/\s+/g, ' ') + (to < words.length ? '…' : '');
 }
