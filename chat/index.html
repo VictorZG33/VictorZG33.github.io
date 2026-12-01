@@ -541,7 +541,7 @@ body.reading .app { margin-right: var(--reader); }
 </div>
 
 <script type="module">
-import { MODELS, EFFORTS, FILE_KINDS, MAX_FILE, MAX_FILES, MIN_PASSWORD, modelInfo, effortOf, costOf, MAX_TEXT, MAX_STORED, MAX_FETCHES, REFUSED, checkChatInput, checkAccount } from './chat.js';
+import { MODELS, EFFORTS, FILE_KINDS, MAX_FILE, MAX_FILES, MIN_PASSWORD, modelInfo, effortOf, MAX_TEXT, MAX_STORED, MAX_FETCHES, REFUSED, checkChatInput, checkAccount, keepable, replyCost, roundsOf } from './chat.js';
 
 // ---------- settings ----------
 // The Worker in workers/claude-chat: it holds the Anthropic API key, keeps each user's conversations
@@ -1071,10 +1071,13 @@ function md(s) {
 const DOTS = '<span class="dots" role="img" aria-label="Claude 在想"><i></i><i></i><i></i></span>';
 
 // A reply as the page draws it: its runs of text, the summaries of its thinking, and the web searches
-// Claude ran and the pages it read between them, each one running until its result is in. The search
-// results and the pages' text aren't drawn: a page read is its title, linked, or why it wasn't read.
+// Claude ran, the pages it read, and its lookups in the user's other conversations between them, each
+// one running until its result is in. Their results aren't drawn: a page read is its title, linked,
+// or why it wasn't read; a conversation read, its title, which opens it.
+const RECALLS = ['search_conversations', 'read_conversation'];
 function partsOf(content) {
   const parts = [], results = new Map(content.filter((b) => b.type === 'web_search_tool_result' || b.type === 'web_fetch_tool_result').map((b) => [b.tool_use_id, b]));
+  const recalled = new Map(content.filter((b) => b.type === 'tool_results' && b.seen).flatMap((b) => Object.entries(b.seen)));
   let text = '';
   for (const b of content) {
     if (b.type === 'text') text += b.text;
@@ -1103,6 +1106,15 @@ function partsOf(content) {
         failed: r && got.type !== 'web_fetch_result' ? String(got.error_code || 'unavailable') : '' };
       if (last && last.reads) last.reads.push(read);
       else parts.push({ reads: [read] });
+    } else if (b.type === 'tool_use' && RECALLS.includes(b.name)) {
+      if (text.trim()) parts.push({ text });
+      text = '';
+      let input = {};
+      try { input = b.input || {}; } catch (e) {}   // still arriving
+      const seen = recalled.get(b.id), kind = b.name === 'search_conversations' ? 'find' : 'open', last = parts.at(-1);
+      const item = { query: String(input.query || ''), id: String((seen && seen.id) || input.id || ''), title: (seen && seen.title) || '', found: seen ? seen.found : null, running: !seen };
+      if (last && last.recall === kind) last.items.push(item);
+      else parts.push({ recall: kind, items: [item] });
     }
   }
   if (text.trim()) parts.push({ text });
@@ -1123,8 +1135,21 @@ function bodyHtml(content, { live = false, opened = null, secs = 0, thought = 0 
       return `<details class="think" data-k="${n}"${open ? ' open' : ''}><summary>${label}</summary><div class="think-body">${md(p.think)}</div></details>`;
     })()
     : p.reads ? readsHtml(p.reads)
+    : p.recall ? recallHtml(p)
     : `<p class="search">${p.searches.some((q) => q.running) ? '正在搜索' : '搜索了'}：${p.searches.map((q) => `<q>${esc(q.query || '…')}</q>`).join('')}` +
       `${p.searches.some((q) => q.running) ? DOTS.replace('Claude 在想', '在搜索') : ''}</p>`).join('');
+}
+// Claude's lookups in the user's other conversations: the words it searched for, and how many it
+// found; the conversations it read, by title, each opening the conversation
+function recallHtml({ recall, items }) {
+  const running = items.some((x) => x.running);
+  if (recall === 'find') {
+    return `<p class="search">${running ? '正在查以前的对话' : '查了以前的对话'}：${items.map((x) => `<q>${esc(x.query || '…')}</q>` +
+      (x.found == null ? '' : x.found ? `（找到 ${x.found} 个）` : '（没找到）')).join('')}${running ? DOTS.replace('Claude 在想', '在查') : ''}</p>`;
+  }
+  return `<p class="search">${running ? '正在读以前的对话' : '读了以前的对话'}：${items.map((x) => '<span class="read">' +
+    (x.title ? `<a href="#" data-chat="${esc(x.id)}" title="打开这段对话">《${esc(x.title)}》</a>` : x.running ? '…' : '（没找到这段对话）') + '</span>').join('')}` +
+    `${running ? DOTS.replace('Claude 在想', '在读') : ''}</p>`;
 }
 // The pages Claude opened: each by its title (or its address), linked, and why one couldn't be read
 const FETCH_FAILS = { url_not_accessible: '打不开', url_not_allowed: '不让读', unsupported_content_type: '不是网页', content_too_large: '太大了',
@@ -1391,6 +1416,8 @@ function markdownOf(c) {
       for (const p of partsOf(m.content)) {
         if (p.text) out.push(p.text.trim(), '');
         else if (p.think != null) out.push(['> **思考过程**', ...p.think.trim().split('\n')].join('\n> '), '');
+        else if (p.recall === 'find') out.push(`*查了以前的对话：${p.items.map((x) => `「${x.query}」` + (x.found == null ? '' : x.found ? `（找到 ${x.found} 个）` : '（没找到）')).join('')}*`, '');
+        else if (p.recall) out.push(`*读了以前的对话：${p.items.map((x) => (x.title ? `《${x.title}》` : '（没找到这段对话）')).join(' · ')}*`, '');
         else if (p.reads) {
           const none = p.reads.every((r) => r.failed);
           out.push(`*${none ? '没读到' : '读了'}：${p.reads.map((r) => `[${(r.title || shortUrl(r.url)).replace(/[[\]]/g, '')}](${r.url})` +
@@ -1679,14 +1706,6 @@ function updateSend() {
   $('new-btn').disabled = $('new-top').disabled = !(job ? job.view : conv.messages).length;
 }
 
-// What goes back to the API of a reply. Empty text blocks are refused there. After a refusal
-// fallback partway through a reply, the declining model's thinking before the switch is left out,
-// while the fallback block stays where it was, as the API asks.
-function keepable(content) {
-  const cut = content.map((b) => b.type).lastIndexOf('fallback');
-  return content.filter((b, i) => (b.type !== 'text' || b.text.trim()) && (i >= cut || b.type === 'text' || b.type === 'fallback'));
-}
-
 function problemText(err) {
   const st = err && err.status, why = String((err && err.message) || err);
   if (err && err.kind === 'connection_error') return '连接中途断了，没收到回复，再发一次试试。';
@@ -1841,7 +1860,8 @@ async function follow(job, rid, body, onEvent) {
 async function run(c, base, extra, typed, { retitle = false, resumed = null } = {}) {
   notice('');
   const model = resumed ? resumed.model : c.model, effort = resumed ? resumed.effort : effortOf({ model, effort: c.effort }), view = base.concat(extra);
-  const ask = (sofar) => ({ model, effort, messages: (sofar.length ? view.concat([{ role: 'assistant', content: sofar }]) : view).map(({ role, content }) => ({ role, content })) });
+  const ask = (sofar) => ({ model, effort, chat: c.id, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    messages: (sofar.length ? view.concat([{ role: 'assistant', content: sofar }]) : view).map(({ role, content }) => ({ role, content })) });
   const problem = checkChatInput(ask([]));
   if (problem) return giveBack(typed, problem === 'too_long' ? '这段对话太长了，开一个新对话吧。' : `发不出去（${problem}）。`);
 
@@ -1899,7 +1919,7 @@ async function run(c, base, extra, typed, { retitle = false, resumed = null } = 
   if (resumed) sofar = resumed.sofar || [];
   const onEvent = (e, s) => {
     snap = s;
-    if (!firstWord && s.content.some((b) => (b.type === 'text' && b.text) || b.type === 'server_tool_use')) firstWord = Date.now();
+    if (!firstWord && s.content.some((b) => (b.type === 'text' && b.text) || b.type === 'server_tool_use' || b.type === 'tool_use')) firstWord = Date.now();
     if (!queued) { queued = true; requestAnimationFrame(paint); }
   };
   try {
@@ -1909,7 +1929,7 @@ async function run(c, base, extra, typed, { retitle = false, resumed = null } = 
       job.rids.push(rid);
       note(c.id, { rid, round, keep: base.length, extra, typed, sofar, cost, retitle, model, effort, started: job.started });
       msg = await follow(job, rid, again ? null : JSON.stringify({ ...ask(sofar), reply: rid }), onEvent);
-      const spent = costOf(model, msg.usage);
+      const spent = replyCost(model, msg.usage, roundsOf(msg.content));
       if (spent != null) cost = (cost || 0) + spent;
       // A refusal can come partway through a reply, and the part already shown is not an answer
       if (msg.stop_reason === 'refusal') return fail('Claude 的安全策略拦下了这条消息，没有回答。换个说法试试？');
@@ -2140,6 +2160,8 @@ thinker.addEventListener('change', () => {
 log.addEventListener('click', async (e) => {
   const pdf = e.target.closest('[data-pdf]');
   if (pdf) return openReader(pdf.dataset.pdf, pdf.dataset.name);
+  const other = e.target.closest('[data-chat]');
+  if (other) { e.preventDefault(); return openChat(other.dataset.chat); }
   const b = e.target.closest('[data-act]');
   if (!b) return;
   if (b.dataset.act === 'again') return again();

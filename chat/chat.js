@@ -44,6 +44,29 @@ export function costOf(id, u) {
   return (fresh * p.input + write * p.cacheWrite + read * p.cacheRead + (u.output_tokens || 0) * p.output) / 1e6 + searches * SEARCH_PRICE;
 }
 
+// What a reply cost that took more than one request, as one that looked through the user's other
+// conversations does (see below): each request priced by itself, as Haiku's price goes by each one's
+// length. `rounds` are the usages of the requests before the last, kept with their tool results; `u`
+// is the whole reply's.
+const COUNTED = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+export function replyCost(id, u, rounds = []) {
+  if (!u || !rounds.length) return costOf(id, u);
+  const last = { ...u, server_tool_use: { ...(u.server_tool_use || {}) } };
+  for (const r of rounds) {
+    for (const k of COUNTED) last[k] = (last[k] || 0) - (r[k] || 0);
+    for (const [k, v] of Object.entries(r.server_tool_use || {})) last.server_tool_use[k] = (last.server_tool_use[k] || 0) - (v || 0);
+  }
+  return rounds.reduce((sum, r) => sum + costOf(id, r), 0) + costOf(id, last);
+}
+// The usages of a list of requests, added up, as a reply that took more than one reports its usage
+export function addUsage(a, b) {
+  const out = { ...(a || {}) }, tools = { ...((a && a.server_tool_use) || {}) };
+  for (const k of COUNTED) out[k] = (out[k] || 0) + ((b && b[k]) || 0);
+  for (const [k, v] of Object.entries((b && b.server_tool_use) || {})) tools[k] = (tools[k] || 0) + (v || 0);
+  if (Object.keys(tools).length) out.server_tool_use = tools;
+  return out;
+}
+
 // Web search, which Anthropic runs while Claude answers: Claude decides when to search, at most
 // MAX_SEARCHES times a reply, and cites what it uses. The results come back as part of the reply,
 // encrypted, and go back with the conversation, unchanged, so Claude keeps them in later turns.
@@ -51,7 +74,7 @@ export function costOf(id, u) {
 // code first, which suits long research better than a chat, and makes a reply carry its code too.
 // A conversation's tools should never change once it has begun (see buildChatRequest): change them
 // and every conversation so far loses the reasoning in its earlier turns, as it did when web search
-// came, and again when web fetch did.
+// came, again when web fetch did, and when the tools that look through other conversations did.
 export const MAX_SEARCHES = 5;
 const WEB_SEARCH = { type: 'web_search_20250305', name: 'web_search', max_uses: MAX_SEARCHES };
 
@@ -64,6 +87,53 @@ const WEB_SEARCH = { type: 'web_search_20250305', name: 'web_search', max_uses: 
 export const MAX_FETCHES = 3;
 const FETCH_TOKENS = 20000;
 const WEB_FETCH = { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: MAX_FETCHES, max_content_tokens: FETCH_TOKENS };
+
+// The user's other conversations, which Claude can look through: tools of the page's own, run by the
+// user's object at the Worker (`#tool` in workers/claude-chat/store.js) while the reply comes, their
+// results sent back to Claude in a request of its own, at most MAX_TOOL_ROUNDS times a reply.
+export const MAX_TOOL_ROUNDS = 4;
+const SEARCH_CHATS = {
+  name: 'search_conversations',
+  description: "Searches the user's other conversations in this chat app (not this one) for words: in their titles, and in what was written in them, by the user and by you. Returns up to 10 that have all the words, the latest first, each with its id, title, date and a snippet around the first word. Use it when the user refers to something from another conversation (上次, 之前聊过, last time, the other day), asks whether or when they talked about something, or asks you to recall something they told you before. Words match as written, regardless of case: if nothing comes back, try fewer or other words (a synonym, the other language, a name).",
+  input_schema: { type: 'object', properties: { query: { type: 'string', description: 'One or more words, separated by spaces, as they would be written in the conversation' } }, required: ['query'], additionalProperties: false },
+};
+const READ_CHAT = {
+  name: 'read_conversation',
+  description: "Reads one of the user's other conversations, by an id search_conversations gave: its messages in order, each with its number, who wrote it (user or assistant) and, for the user's, when. Only what was written: not the contents of its files, your thinking or search results. A long conversation comes in parts: to read on, call it again with `from` set to the number it gives.",
+  input_schema: { type: 'object', properties: { id: { type: 'string' }, from: { type: 'integer', description: 'The number of the message to start from; 0, the first, if left out' } }, required: ['id'], additionalProperties: false },
+};
+
+// A reply that used them is kept, like any reply, as one message: its blocks in order, and where the
+// tools' results went back to Claude, a block of the page's own, { type: 'tool_results', results,
+// seen, usage }: the results as they went, what the page shows of them, and what the request before
+// them used. A request carries such a reply as the API wants it: the reply up to there, a message of
+// the user's with those results, and the rest. A request a tool was asked for in, at a reply's end,
+// without its results (one stopped then), is left out.
+export function toApi(messages) {
+  const out = [];
+  for (const { role, content } of messages) {
+    if (role !== 'assistant' || !Array.isArray(content)) { out.push({ role, content }); continue; }
+    let part = [];
+    for (const b of content) {
+      if (!b || b.type !== 'tool_results') { part.push(b); continue; }
+      out.push({ role: 'assistant', content: part }, { role: 'user', content: b.results });
+      part = [];
+    }
+    part = part.filter((b) => !b || b.type !== 'tool_use');
+    if (part.length) out.push({ role: 'assistant', content: part });
+  }
+  return out;
+}
+// The requests' usages a reply with tool results keeps, for replyCost
+export const roundsOf = (content) => (Array.isArray(content) ? content.filter((b) => b && b.type === 'tool_results' && b.usage).map((b) => b.usage) : []);
+
+// What goes back to the API of a reply. Empty text blocks are refused there. After a refusal
+// fallback partway through a reply, the declining model's thinking before the switch is left out,
+// while the fallback block stays where it was, as the API asks.
+export function keepable(content) {
+  const cut = content.map((b) => b.type).lastIndexOf('fallback');
+  return content.filter((b, i) => (b.type !== 'text' || b.text.trim()) && (i >= cut || b.type === 'text' || b.type === 'fallback'));
+}
 
 export const MAX_TEXT = 40000;        // characters in one message the user types
 const MAX_NOTE = 400;                 // characters in one of the page's time notes
@@ -118,6 +188,7 @@ const SYSTEM = `You are Claude, chatting with the user through a small private c
 - Talk like a thoughtful friend: warm, natural and direct. Match the length of what they write: a short reply to a short message, more only when they ask for it or the question needs it.
 - Reply in the language they write in. For Chinese, use Simplified Chinese unless they write Traditional.
 - Plain conversational prose suits a chat best. Use Markdown (a list, a table, a code block naming its language) only when it helps. For math, write LaTeX: $…$ within a line, $$…$$ for a formula on its own. The page renders both.
+- You can look through the user's other conversations in this app, with search_conversations and read_conversation: when they mention one (last time, 上次, the other day), ask what you talked about before, or ask you to recall something they told you. Otherwise you see only this conversation.
 - You can search the web, and read a web page whose address is in the conversation: one the user gave you, or one a search found. Search when the answer depends on something current or specific you may not know well (news, prices, weather, schedules, recent releases, a particular person, place or product), or when the user asks you to look something up; read a page when the user shares a link or asks about one; otherwise answer from what you know. Don't fetch a link to a PDF: ask the user to add it with the link button beside the paperclip, which attaches the PDF for you both to read. The page shows the pages you read, and lists the sources you cite below your reply. When you are unsure, say so rather than guessing.
 - System messages in the conversation give the user's local date and time when they wrote.`;
 
@@ -138,7 +209,9 @@ function checkMessage(msg) {
   if (msg.role === 'user' && !isUserContent(msg.content)) return 'bad user message';
   if (msg.role === 'system' && !isText(msg.content, MAX_NOTE)) return 'bad note';
   if (msg.role === 'assistant' && !(Array.isArray(msg.content) && msg.content.length &&
-    msg.content.every((b) => b && typeof b === 'object' && typeof b.type === 'string'))) return 'bad reply';
+    msg.content.every((b) => b && typeof b === 'object' && typeof b.type === 'string' &&
+      (b.type !== 'tool_results' || (Array.isArray(b.results) && b.results.length &&
+        b.results.every((x) => x && x.type === 'tool_result' && typeof x.tool_use_id === 'string')))))) return 'bad reply';
   return '';
 }
 
@@ -187,9 +260,9 @@ export function buildChatRequest(x) {
     thinking: { type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
     output_config: { effort },
     cache_control: { type: 'ephemeral' },
-    tools: [WEB_SEARCH, WEB_FETCH],
+    tools: [WEB_SEARCH, WEB_FETCH, SEARCH_CHATS, READ_CHAT],
     system: SYSTEM,
-    messages: x.messages.map(({ role, content }) => ({ role, content })),
+    messages: toApi(x.messages),
     betas: ['thinking-binding-controls-2026-08-01'],
   };
   if (m.fallback) {
