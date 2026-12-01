@@ -424,6 +424,7 @@ body.reading .app { margin-right: var(--reader); }
 <div class="scrim" id="scrim" hidden></div>
 <div class="menu" id="menu" role="menu" hidden>
   <button type="button" role="menuitem" data-do="rename">改标题</button>
+  <button type="button" role="menuitem" data-do="retitle">重新起标题</button>
   <button type="button" role="menuitem" data-do="export">导出 Markdown</button>
   <button type="button" role="menuitem" data-do="delete" class="danger">删除</button>
 </div>
@@ -540,7 +541,7 @@ body.reading .app { margin-right: var(--reader); }
 </div>
 
 <script type="module">
-import { MODELS, EFFORTS, FILE_KINDS, MAX_FILE, MAX_FILES, MIN_PASSWORD, modelInfo, effortOf, costOf, MAX_TEXT, MAX_STORED, MAX_FETCHES, checkChatInput, checkAccount } from './chat.js';
+import { MODELS, EFFORTS, FILE_KINDS, MAX_FILE, MAX_FILES, MIN_PASSWORD, modelInfo, effortOf, costOf, MAX_TEXT, MAX_STORED, MAX_FETCHES, REFUSED, checkChatInput, checkAccount } from './chat.js';
 
 // ---------- settings ----------
 // The Worker in workers/claude-chat: it holds the Anthropic API key, keeps each user's conversations
@@ -1328,6 +1329,7 @@ menu.addEventListener('click', async (e) => {
   closeMenu();
   const entry = index.find((x) => x.id === id);
   if (b.dataset.do === 'rename') startRename(id);
+  else if (b.dataset.do === 'retitle') retitle(id);
   else if (b.dataset.do === 'export') exportChat(id);
   else if (confirm(`删除「${entry ? entry.title : ''}」？云端的和它带的文件也会删掉，找不回来了。`)) await remove(id);
 });
@@ -1960,19 +1962,49 @@ async function run(c, base, extra, typed, { retitle = false, resumed = null } = 
   }
 }
 
+// A name for conversation c by Haiku, from its first message and reply: '' if Haiku gave none that is
+// a title (the Worker checks), null if the request didn't go through (as when sent too fast)
+async function askTitle(c) {
+  const user = c.messages.find((m) => m.role === 'user'), reply = c.messages.find((m) => m.role === 'assistant');
+  if (!user || !reply) return '';
+  try {
+    const res = await api('POST', '/title', { user: userText(user), files: (user.files || []).map((f) => f.name).join('、'), reply: textOf(reply).slice(0, 2000) });
+    return res.ok ? String((await res.json()).title || '') : null;
+  } catch (e) { return null; }
+}
 // After its first answer, Haiku names a conversation whose first message is long, or only files: till
 // then, and if no name comes, its first 40 characters are its title. A title changed meanwhile stays.
 async function nameIt(c) {
-  const user = c.messages.find((m) => m.role === 'user'), reply = c.messages.find((m) => m.role === 'assistant');
-  const said = userText(user), before = c.title;
+  const user = c.messages.find((m) => m.role === 'user'), said = userText(user), before = c.title;
   if ((said && said.length <= 20) || before !== titleOf(user)) return;
-  let title = '';
-  try {
-    const res = await api('POST', '/title', { user: said || (user.files || []).map((f) => f.name).join('、'), reply: textOf(reply).slice(0, 2000) });
-    if (res.ok) ({ title } = await res.json());
-  } catch (e) { return; }
+  const title = await askTitle(c);
   const now = jobs.has(c.id) ? jobs.get(c.id).c : conv.id === c.id ? conv : load(c.id);
   if (title && now && now.title === before && index.some((e) => e.id === c.id)) setTitle(c.id, title);
+}
+// 重新起标题, in a conversation's menu: Haiku names it again
+async function retitle(id) {
+  const c = await getChat(id);
+  if (!c || !c.messages.some((m) => m.role === 'assistant')) return notice(c ? '这段对话还没有回答，起不了标题。' : '起不了标题：连不上服务器。');
+  const title = await askTitle(c);
+  if (title === null) return notice('起标题没成功：连不上服务器，或者发得太快了，过会儿再试。');
+  if (!title) return notice('这次没起出标题，过会儿再试试。');
+  await setTitle(id, title);
+}
+// Titles Haiku got wrong before its answers were checked: what it said about the request instead of a
+// title, as 「这个标题我给不了——…」. Once the list has been looked at, each gets a name again, or else its
+// first words, ten seconds apart, as the Worker takes 20 requests a minute; not one the person wrote.
+async function repairTitles() {
+  for (const e of index.filter((x) => REFUSED.test(x.title))) {
+    if (!token) return;
+    if (jobs.has(e.id) || renaming === e.id) continue;
+    const c = await getChat(e.id), user = c && c.messages.find((m) => m.role === 'user');
+    if (!user || c.title !== e.title || e.title === titleOf(user)) continue;
+    const named = await askTitle(c);
+    if (named === null) return;   // offline, or too many requests: the next visit tries again
+    const now = index.find((x) => x.id === e.id);
+    if (now && now.title === e.title && !jobs.has(e.id)) await setTitle(e.id, named || titleOf(user));
+    await new Promise((ok) => setTimeout(ok, 10000));
+  }
 }
 
 function sendTyped() {
@@ -2348,7 +2380,7 @@ grow();
 render();
 drawList();
 scrollDown();
-if (token) { unlock(); look(); readOn(); }
+if (token) { unlock(); look().then(repairTitles); readOn(); }
 else {
   let flash = '';
   try { flash = sessionStorage.getItem(AUTH.flash) || ''; sessionStorage.removeItem(AUTH.flash); } catch (e) {}

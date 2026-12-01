@@ -91,6 +91,20 @@ export function checkAccount(name, password) {
   return '';
 }
 
+// Whether a name for a conversation is a title, rather than something said about the request for
+// one: Haiku, given a conversation to name, has at times answered with a sentence such as
+// 「这个标题我给不了——你发的是…」 or 「这个标题任务我不做。」. A title is short (at most 20 characters of
+// Chinese, Japanese or Korean, or 8 words and 60 characters otherwise), has no sentence's
+// punctuation in it, and doesn't start the way such sentences do. REFUSED is how they start.
+export const REFUSED = /^(这个标题|这个问题|这个对话|这段对话|这个任务|你这个|你发的|你给的|你的问题|我(不|无法|没法|没办法|还不能|不能|给不了|拒绝)|抱歉|对不起|不好意思|很抱歉)|^(sorry|unfortunately|i (can't|cannot|won't|am unable|am not able|don't)|i'm (unable|not able|sorry))/i;
+export function isTitle(s) {
+  if (typeof s !== 'string' || !(s = s.trim())) return false;
+  const wide = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af]/.test(s);
+  if (wide ? s.length > 20 : s.length > 60 || s.split(/\s+/).length > 8) return false;
+  if (/[，。！？；…—]|[.!?;]\s/.test(s)) return false;
+  return !REFUSED.test(s);
+}
+
 // For an upload: '' when it can go, else why not
 export function checkUpload(type, size) {
   const kind = FILE_KINDS[type];
