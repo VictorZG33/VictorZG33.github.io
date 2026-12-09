@@ -49,6 +49,8 @@ Each user's conversations live in a `ChatStore` of their own, named in their row
 
 Each user can change their password in the page's account panel (their name at the foot of the conversation list), which ends their sessions on other devices. The panel also shows what their replies have cost, by month: the Worker adds up each reply's cost from the usage the API reports (tokens and searches, at the prices in `chat/chat.js`), in the `spend` table of `Accounts`, from the day this was added; a reply stopped partway counts as far as its usage had been reported. The first account sees every account's spending there too, and the others are told so. There is no cap on what an account spends; the workspace's spend limit is the one cap.
 
+装箱单 Packing List (`move/`, and its Worker in [workers/move](../move/)) signs people in with these accounts too: its Worker is bound to `Accounts` and asks it whose a session is (`session`), and adds what naming its photos costs to the user's month (`spend`, with no replies), so the panel's figures include it. Renaming `Accounts` or those two methods means changing that Worker with it.
+
 There is no page for closing accounts or resetting forgotten passwords. The Cloudflare dashboard's [Data Studio](https://developers.cloudflare.com/durable-objects/observability/data-studio/) can open the `Accounts` object (Durable Objects, the `claude-chat` Worker's `Accounts`, then Data Studio with the object name `accounts`) and edit its tables:
 
 - To close an account, delete its row in `users`; its sessions stop working at once. Its conversations stay in its store, out of everyone's reach, even of someone who later opens an account under the same name.

@@ -1,0 +1,17 @@
+{
+  "id": "/move/",
+  "name": "装箱单 Packing List",
+  "short_name": "装箱单",
+  "description": "搬家装箱：拍下每样东西，Claude 认出是什么，一搜就知道在哪个箱子",
+  "lang": "zh-CN",
+  "start_url": "/move/",
+  "scope": "/move/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
