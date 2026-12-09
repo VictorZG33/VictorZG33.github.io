@@ -1,0 +1,29 @@
+name = "move"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+workers_dev = true      # served at https://move.<your subdomain>.workers.dev
+
+# Signing in is 闲聊 Small Talk's: the accounts and their sessions are kept by the Accounts object of
+# the claude-chat Worker, which must be deployed first. This Worker asks it whose a session is, and
+# adds what naming photos costs to that user's month.
+[[durable_objects.bindings]]
+name = "ACCOUNTS"
+class_name = "Accounts"
+script_name = "claude-chat"
+
+# Each user's boxes, items and photos, in an object of their own
+[[durable_objects.bindings]]
+name = "INVENTORY"
+class_name = "Inventory"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Inventory"]   # SQLite-backed, the kind the free plan offers
+
+# Photos Claude names, per user: faster than anyone packs, slower than a runaway script
+[[ratelimits]]
+name = "LOOK_LIMIT"
+namespace_id = "1004"   # unique in the account: the golf coach counts under 1001, All Square's reading under 1002, Small Talk under 1003
+  [ratelimits.simple]
+  limit = 30
+  period = 60

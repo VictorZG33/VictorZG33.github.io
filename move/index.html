@@ -1,0 +1,1160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- A private page: linked from nowhere on the site and kept out of search engines. The 闲聊 Small Talk
+     accounts the Worker checks are what keep others out, since anyone can read this repository. -->
+<meta name="robots" content="noindex, nofollow">
+<title>装箱单 Packing List</title>
+<!-- Added to the home screen, the page opens on its own, like an app, without the browser's bars -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="装箱单">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0C1218" media="(prefers-color-scheme: dark)">
+<script>
+/* Apply the theme picked with the Dark button on the homepage before first paint, with the browser's
+   bar (and the app's, on the home screen) in its colour */
+(function () { try { var t = localStorage.getItem('wentaoz.theme'); if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t); document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.setAttribute('content', t === 'dark' ? '#0C1218' : '#FFFFFF'); m.removeAttribute('media'); }); } } catch (e) {} })();
+</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%2264%2064%20384%20384%22%3E%3Crect%20x%3D%2264%22%20y%3D%2264%22%20width%3D%22384%22%20height%3D%22384%22%20fill%3D%22%230F1720%22%2F%3E%3Cg%20transform%3D%22translate%280%20-22%29%22%3E%3Cpath%20d%3D%22M126%20226h260v162a18%2018%200%200%201-18%2018H144a18%2018%200%200%201-18-18z%22%20fill%3D%22%233178D3%22%2F%3E%3Cpath%20d%3D%22M126%20226h130l-30-76H96z%22%20fill%3D%22%237AA9E6%22%2F%3E%3Cpath%20d%3D%22M256%20226h130l30-76H286z%22%20fill%3D%22%237AA9E6%22%2F%3E%3Crect%20x%3D%22186%22%20y%3D%22280%22%20width%3D%22140%22%20height%3D%2278%22%20rx%3D%2210%22%20fill%3D%22%23FFFFFF%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..800&display=swap">
+<style>
+/* Boxes as cards, each with its number in a tile, as it is written on the box. Open one and the bar at
+   the foot takes photos into it, the things in it in a grid above. The search box at the top looks
+   through everything at once. The homepage's colours: blue-black ink on white, and its film blue for
+   the buttons that matter. Labels print in black on white, whatever the theme. */
+:root {
+  --bg: #FFFFFF;
+  --panel: #F6F8FA;
+  --ink: #0F1720;
+  --ink-2: #51606F;
+  --rule: #D3D9E0;
+  --film: #3178D3;
+  --alert: #B3261E;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0C1218; --panel: #141C25; --ink: #E9EDF2; --ink-2: #9FAAB8; --rule: #28323D; --alert: #F2897C;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0C1218; --panel: #141C25; --ink: #E9EDF2; --ink-2: #9FAAB8; --rule: #28323D; --alert: #F2897C;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.5; }
+:focus-visible { outline: 2px solid var(--film); outline-offset: 2px; }
+a { color: var(--film); }
+h1, h2, h3 { margin: 0; line-height: 1.25; }
+.num { font-family: var(--display); font-weight: 800; font-stretch: 75%; letter-spacing: -0.01em; }
+
+/* ---------- the bar at the top ---------- */
+.top {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  background: var(--bg);
+  border-bottom: 1px solid var(--rule);
+}
+.brand { font-family: var(--display); font-size: 18px; font-weight: 700; white-space: nowrap; color: inherit; text-decoration: none; }
+.brand small { font-weight: 500; font-stretch: 100%; color: var(--ink-2); margin-left: 4px; }
+.search { position: relative; flex: 1 1 260px; order: 3; }
+.search input {
+  width: 100%; padding: 9px 36px 9px 36px; border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--panel); -webkit-appearance: none; appearance: none;
+}
+.search input::-webkit-search-cancel-button { display: none; }
+.search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--ink-2); pointer-events: none; }
+.search .clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; padding: 6px 10px; color: var(--ink-2); font-size: 18px; line-height: 1; }
+.who { margin-left: auto; position: relative; order: 2; }
+.who summary { list-style: none; cursor: pointer; padding: 6px 10px; border-radius: 8px; color: var(--ink-2); font-size: 14px; }
+.who summary::-webkit-details-marker { display: none; }
+.who[open] summary { background: var(--panel); }
+.who .menu {
+  position: absolute; right: 0; top: calc(100% + 4px); min-width: 160px; padding: 6px; z-index: 30;
+  background: var(--bg); border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.12);
+}
+.who .menu a, .who .menu button {
+  display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 8px;
+  background: none; color: inherit; text-decoration: none; font-size: 15px;
+}
+.who .menu a:hover, .who .menu button:hover { background: var(--panel); }
+@media (min-width: 720px) { .search { order: 2; flex-grow: 1; max-width: 460px; } .who { order: 3; } }
+
+main { max-width: 980px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right)) calc(110px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+
+/* ---------- buttons, fields, messages ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 14px; border-radius: 10px; border: 1px solid var(--rule);
+  background: var(--bg); font-weight: 600; text-decoration: none; color: inherit; white-space: nowrap;
+}
+.btn.primary { background: var(--film); border-color: var(--film); color: #fff; }
+.btn.danger { color: var(--alert); }
+.btn.quiet { border-color: transparent; background: none; color: var(--ink-2); font-weight: 500; }
+.row-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.field { display: grid; gap: 4px; margin: 12px 0; }
+.field > span { font-size: 13px; color: var(--ink-2); }
+.field input, .field select, .field textarea {
+  width: 100%; padding: 9px 11px; border: 1px solid var(--rule); border-radius: 9px; background: var(--bg);
+}
+.field textarea { resize: vertical; min-height: 64px; }
+.field small { color: var(--ink-2); font-size: 12px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.msg { min-height: 1.5em; margin: 8px 0 0; color: var(--alert); font-size: 14px; }
+.hint { color: var(--ink-2); font-size: 14px; }
+.back { display: inline-block; margin: 0 0 12px; color: var(--ink-2); text-decoration: none; font-size: 15px; }
+
+/* ---------- signing in ---------- */
+.signin { max-width: 360px; margin: 10vh auto 0; }
+.signin h1 { font-family: var(--display); font-size: 30px; }
+.signin .btn { width: 100%; margin-top: 8px; padding: 11px; }
+.loading { padding: 18vh 0 0; text-align: center; color: var(--ink-2); }
+
+/* ---------- the boxes ---------- */
+.lead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; justify-content: space-between; margin-bottom: 14px; }
+.lead p { margin: 0; color: var(--ink-2); }
+.resume { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 14px; border-radius: 12px; background: var(--panel); color: inherit; text-decoration: none; }
+.resume b { font-weight: 600; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
+.card {
+  display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: start;
+  padding: 12px; border: 1px solid var(--rule); border-radius: 14px; color: inherit; text-decoration: none; background: var(--bg);
+}
+.card:hover { border-color: var(--ink-2); }
+.card .tag {
+  grid-row: span 3; width: 72px; height: 68px; padding: 0 5px; display: grid; place-items: center; overflow: hidden; text-align: center;
+  border-radius: 10px; background: var(--panel); font-size: clamp(13px, calc(60px / var(--w, 1)), 36px); line-height: 1.05; overflow-wrap: anywhere;
+}
+.card .tag.none { font-family: var(--ui); font-size: 15px; font-weight: 600; color: var(--ink-2); }
+.card h3 { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card p { margin: 0; color: var(--ink-2); font-size: 13px; }
+.strip { display: flex; gap: 4px; margin-top: 6px; min-height: 0; }
+.strip img, .strip span { width: 38px; height: 38px; border-radius: 6px; object-fit: cover; background: var(--panel); flex: none; }
+.strip span { display: grid; place-items: center; font-size: 13px; color: var(--ink-2); }
+.empty { padding: 28px 18px; text-align: center; color: var(--ink-2); border: 1px dashed var(--rule); border-radius: 14px; }
+.empty p { margin: 0 0 12px; }
+
+/* ---------- one box ---------- */
+.boxhead { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 14px; align-items: center; margin-bottom: 16px; }
+.boxhead .tag { min-width: 76px; max-width: 46vw; height: 76px; padding: 0 10px; display: grid; place-items: center; overflow: hidden; border-radius: 12px; background: var(--panel); font-size: clamp(18px, calc(120px / var(--w, 1)), 46px); line-height: 1; white-space: nowrap; }
+.boxhead h2 { font-size: 22px; }
+.boxhead p { margin: 2px 0 0; color: var(--ink-2); font-size: 14px; }
+.boxhead .note { white-space: pre-wrap; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px 10px; }
+.tile { display: grid; gap: 4px; padding: 0; border: 0; background: none; text-align: left; align-content: start; }
+.tile .ph { position: relative; display: block; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--panel); }
+.tile .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tile .ph.text { display: grid; place-items: center; font-size: 30px; color: var(--ink-2); }
+.tile .nm { font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.tile.busy .ph::after {
+  content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.45) 50%, transparent 70%);
+  background-size: 220% 100%; animation: sheen 1.3s linear infinite;
+}
+.tile.busy .nm { color: var(--ink-2); }
+.tile.failed .nm { color: var(--alert); }
+@keyframes sheen { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@media (prefers-reduced-motion: reduce) { .tile.busy .ph::after { animation: none; } }
+.add-typed { margin: 18px 0 0; }
+
+/* The bar at the foot of a box: what the next photo shows, the library, and the camera */
+.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 15;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px max(12px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: var(--bg); border-top: 1px solid var(--rule);
+}
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; flex: none; }
+.seg button { border: 0; background: none; padding: 9px 12px; font-size: 15px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); font-weight: 600; }
+.shoot { flex: 1 1 auto; max-width: 300px; padding: 12px 16px; font-size: 17px; }
+.queue { margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: var(--panel); color: var(--ink-2); font-size: 14px; }
+
+/* ---------- search ---------- */
+.results h2 { font-size: 15px; color: var(--ink-2); font-weight: 600; margin: 18px 0 8px; }
+.results h2:first-child { margin-top: 0; }
+.hit {
+  display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; width: 100%;
+  padding: 8px; margin: 0 0 6px; border: 0; border-radius: 12px; background: none; text-align: left; color: inherit; text-decoration: none;
+}
+.hit:hover { background: var(--panel); }
+.hit .ph { width: 64px; height: 64px; border-radius: 10px; overflow: hidden; background: var(--panel); display: grid; place-items: center; color: var(--ink-2); font-size: 22px; }
+.hit .ph img { width: 100%; height: 100%; object-fit: cover; }
+.hit .ph.num { font-size: clamp(13px, calc(46px / var(--w, 1)), 28px); color: var(--ink); white-space: nowrap; }
+.hit b { font-weight: 600; display: block; }
+.hit small { display: block; color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.where { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; padding: 2px 8px; border-radius: 6px; background: var(--panel); font-size: 13px; }
+.where .num { font-size: 16px; }
+.hit:hover .where { background: var(--bg); }
+
+/* ---------- dialogs: an item, a box ---------- */
+dialog {
+  width: min(560px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); padding: 0;
+  border: 0; border-radius: 16px; background: var(--bg); color: var(--ink);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
+}
+dialog::backdrop { background: rgb(8 12 18 / 0.55); }
+dialog form { padding: 16px 18px 18px; }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dlg-head h2 { font-size: 18px; }
+.x { border: 0; background: none; font-size: 24px; line-height: 1; padding: 4px 8px; color: var(--ink-2); }
+.photo { margin: 12px -18px 0; background: var(--panel); display: grid; place-items: center; }
+.photo img { display: block; max-width: 100%; max-height: 34vh; object-fit: contain; }
+.info { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--panel); font-size: 14px; color: var(--ink-2); }
+.info.bad { color: var(--alert); }
+.siblings { font-size: 14px; color: var(--ink-2); margin: 8px 0 0; }
+.siblings button { border: 0; background: none; padding: 0; color: var(--film); font-size: 14px; }
+.dlg-foot {
+  position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between;
+  margin: 16px -18px -18px; padding: 12px 18px 14px; background: var(--bg); border-top: 1px solid var(--rule);
+}
+.dlg-foot .row-btns { margin-left: auto; }
+
+#toast {
+  position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50;
+  max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 14px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+}
+
+/* ---------- labels ---------- */
+.controls h2 { font-size: 22px; margin-bottom: 6px; }
+.controls p { margin: 0 0 12px; color: var(--ink-2); }
+.checks { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
+.checks label { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 9px; font-size: 14px; }
+.checks .num { font-size: 18px; }
+.sheet-wrap { overflow-x: auto; margin: 16px -16px 0; padding: 16px; background: var(--panel); }
+/* Sizes that fit both A4 and US Letter inside 10 mm margins: 190 × 259 mm */
+.sheet { display: grid; gap: 4mm; justify-content: start; }
+.sheet.s2 { grid-template-columns: 190mm; }
+.sheet.s4, .sheet.s8 { grid-template-columns: repeat(2, 93mm); }
+.label {
+  position: relative; container-type: size; overflow: hidden; break-inside: avoid;
+  background: #fff; color: #000; border: 0.3mm dashed #9aa4ae; border-radius: 2mm;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.s2 .label { width: 190mm; height: 125mm; }
+.s4 .label { width: 93mm; height: 125mm; }
+.s8 .label { width: 93mm; height: 61mm; }
+/* The number as large as the label lets it, the text below it, the QR code in the corner. A 2-up and
+   an 8-up label have the same shape, so one layout in container units does both; a 4-up one stands. */
+.label .l-num { position: absolute; left: 5cqmin; top: 4.5cqmin; max-width: calc(100cqw - 10cqmin); overflow: hidden; font-size: min(46cqh, calc(88cqw / var(--w, 1))); line-height: 1.1; white-space: nowrap; }
+.label .l-text { position: absolute; left: 5cqmin; bottom: 5cqmin; right: calc(10cqmin + 40cqh); }
+.label .l-name { font-size: 9cqh; font-weight: 700; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.label .l-room { font-size: 7cqh; line-height: 1.35; margin-top: 1cqh; }
+.label .l-kind { font-size: 4.4cqh; line-height: 1.35; color: #555; margin-top: 1.5cqh; }
+.label .l-qr { position: absolute; right: 4cqmin; bottom: 4cqmin; width: 40cqh; text-align: center; }
+.label .l-qr svg { display: block; width: 100%; height: auto; }
+.label .l-qr small { display: block; font-size: 3.4cqh; line-height: 1.3; color: #555; margin-top: 0.4cqh; white-space: nowrap; }
+.s4 .label .l-num { font-size: min(60cqh, calc(88cqw / var(--w, 1))); }
+.s4 .label .l-text { right: calc(9cqw + 40cqw); }
+.s4 .label .l-qr { width: 40cqw; }
+.s4 .label .l-name { font-size: 6.6cqw; }
+.s4 .label .l-room { font-size: 5cqw; margin-top: 0.8cqw; }
+.s4 .label .l-kind { font-size: 3.4cqw; margin-top: 1.2cqw; }
+.s4 .label .l-qr small { font-size: 2.8cqw; }
+
+@media print {
+  @page { margin: 10mm; }
+  body { background: #fff; color: #000; }
+  .top, .controls, .bar, #toast, dialog { display: none !important; }
+  main { padding: 0; max-width: none; }
+  .sheet-wrap { overflow: visible; margin: 0; padding: 0; background: none; }
+  .sheet { zoom: 1 !important; }
+  .label { border-color: #c4cad1; }
+}
+</style>
+</head>
+<body>
+<header class="top" id="top">
+  <a class="brand" href="#">装箱单<small>Packing List</small></a>
+  <div class="search" id="search-box" role="search" hidden>
+    <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input id="q" type="search" placeholder="找东西：充电器、护照、HDMI…" autocomplete="off" enterkeyhint="search" aria-label="找东西">
+    <button type="button" class="clear" id="q-clear" aria-label="清除" hidden>×</button>
+  </div>
+  <details class="who" id="who" hidden>
+    <summary id="who-name"></summary>
+    <div class="menu">
+      <a href="#labels" id="m-labels">打印标签</a>
+      <button type="button" id="m-reload">刷新</button>
+      <button type="button" id="m-signout">退出登录</button>
+    </div>
+  </details>
+</header>
+
+<main>
+  <!-- Signing in, with the name and password of a 闲聊 Small Talk account -->
+  <section id="v-signin" class="signin" hidden>
+    <h1>装箱单</h1>
+    <p class="hint">搬家装箱用：把装进每个箱子的东西拍下来，Claude 认出是什么，以后一搜就知道在哪个箱子。用<a href="../chat/">闲聊</a>的账号登录。</p>
+    <form id="signin-form" autocomplete="on">
+      <label class="field"><span>用户名</span><input id="si-name" name="username" autocomplete="username" required maxlength="24" autocapitalize="off" spellcheck="false"></label>
+      <label class="field"><span>密码</span><input id="si-pass" name="password" type="password" autocomplete="current-password" required maxlength="200"></label>
+      <button class="btn primary" id="si-go">登录</button>
+      <p class="msg" id="si-msg" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- Before the first load, or when it failed -->
+  <section id="v-loading" class="loading" hidden>
+    <p id="loading-msg">正在加载…</p>
+    <button class="btn" type="button" id="retry" hidden>再试一次</button>
+  </section>
+
+  <!-- All the boxes -->
+  <section id="v-home" hidden>
+    <a class="resume" id="resume" hidden></a>
+    <div class="lead">
+      <p id="summary"></p>
+      <div class="row-btns">
+        <a class="btn" href="#labels">打印标签</a>
+        <button class="btn primary" type="button" id="new-box">＋ 新箱子</button>
+      </div>
+    </div>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <!-- One box, and what is in it -->
+  <section id="v-box" hidden>
+    <a class="back" href="#">‹ 全部箱子</a>
+    <div class="boxhead" id="boxhead"></div>
+    <p class="queue" id="queue" hidden></p>
+    <div class="tiles" id="tiles"></div>
+    <div class="add-typed"><button class="btn quiet" type="button" id="add-typed">＋ 不拍照，打字记一样</button></div>
+  </section>
+
+  <!-- Search results -->
+  <section id="v-results" class="results" hidden></section>
+
+  <!-- Labels to print -->
+  <section id="v-labels" hidden>
+    <div class="controls">
+      <a class="back" href="#">‹ 全部箱子</a>
+      <h2>打印标签</h2>
+      <p>每个箱子一张：大号编号、名字、放到哪个房间，加一个二维码，手机相机一扫就打开这个箱子的清单。贴在箱子侧面，别贴顶上（叠起来就看不见了）。</p>
+      <div class="row-btns">
+        <label class="field" style="margin:0"><select id="l-size" aria-label="标签大小">
+          <option value="2">大：每页 2 张</option>
+          <option value="4">中：每页 4 张</option>
+          <option value="8">小：每页 8 张</option>
+        </select></label>
+        <button class="btn quiet" type="button" id="l-all">全选</button>
+        <button class="btn quiet" type="button" id="l-none">全不选</button>
+        <button class="btn primary" type="button" id="l-print">打印</button>
+      </div>
+      <div class="checks" id="l-boxes"></div>
+    </div>
+    <div class="sheet-wrap"><div class="sheet" id="sheet"></div></div>
+  </section>
+</main>
+
+<!-- The bar at the foot of a box -->
+<div class="bar" id="bar" hidden>
+  <div class="seg" role="group" aria-label="下一张照片拍的是">
+    <button type="button" data-many="0" aria-pressed="true">一件</button>
+    <button type="button" data-many="1" aria-pressed="false">多件</button>
+  </div>
+  <button class="btn" type="button" id="pick">相册</button>
+  <button class="btn primary shoot" type="button" id="shoot">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    拍照
+  </button>
+</div>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
+<input type="file" id="lib" accept="image/*" multiple hidden>
+
+<!-- An item: its photo, name, search words, note and box -->
+<dialog id="item-dlg">
+  <form id="item-form" method="dialog">
+    <div class="dlg-head"><h2 id="item-title">东西</h2><button class="x" type="button" data-close aria-label="关闭">×</button></div>
+    <div class="photo" id="item-photo" hidden><img alt=""></div>
+    <p class="info" id="item-info" hidden></p>
+    <p class="siblings" id="item-siblings" hidden></p>
+    <label class="field"><span>名称</span><input id="item-name" maxlength="40" placeholder="比如：小米充电宝"></label>
+    <label class="field"><span>搜索词</span><input id="item-keywords" placeholder="用逗号隔开：移动电源，power bank"><small>名称以外，搜这些词也能找到它</small></label>
+    <label class="field"><span>备注</span><textarea id="item-note" maxlength="500" rows="2"></textarea></label>
+    <label class="field"><span>在哪个箱子</span><select id="item-box"></select></label>
+    <p class="msg" id="item-msg" role="alert"></p>
+    <div class="dlg-foot">
+      <div class="row-btns">
+        <button class="btn danger" type="button" id="item-delete">删除</button>
+        <button class="btn" type="button" id="item-look">让 Claude 重新认</button>
+      </div>
+      <div class="row-btns"><button class="btn primary" id="item-save">保存</button></div>
+    </div>
+  </form>
+</dialog>
+
+<!-- A box: its number, name, kind, room and note -->
+<dialog id="box-dlg">
+  <form id="box-form" method="dialog">
+    <div class="dlg-head"><h2 id="box-title">新箱子</h2><button class="x" type="button" data-close aria-label="关闭">×</button></div>
+    <div class="two">
+      <label class="field"><span>编号</span><input id="box-code" maxlength="12" required autocomplete="off"><small>写在箱子上的，比如 7 或 K-3</small></label>
+      <label class="field"><span>类型</span><select id="box-kind"></select></label>
+    </div>
+    <label class="field"><span>名称</span><input id="box-name" maxlength="40" placeholder="比如：厨房杂物"></label>
+    <label class="field"><span>放到哪个房间</span><input id="box-room" maxlength="24" placeholder="比如：厨房"></label>
+    <label class="field"><span>备注</span><textarea id="box-note" maxlength="500" rows="2"></textarea></label>
+    <p class="msg" id="box-msg" role="alert"></p>
+    <div class="dlg-foot">
+      <div class="row-btns"><button class="btn danger" type="button" id="box-delete">删除箱子</button></div>
+      <div class="row-btns"><button class="btn primary" id="box-save">保存</button></div>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status" hidden></div>
+
+<script type="module">
+import { KINDS, LIMITS, ID_LENGTH, newId, PHOTO_EDGE, THUMB_EDGE, MAX_PHOTO, MAX_THUMB, tidy, keywordsOf } from './move.js';
+
+// ---------- settings ----------
+// The Worker in workers/move keeps each user's boxes and photos and has Claude name what is in them;
+// the one in workers/claude-chat, 闲聊 Small Talk's, signs people in, so the accounts are the same
+const MOVE_ENDPOINT = 'https://move.wentaozhang1997.workers.dev';
+const CHAT_ENDPOINT = 'https://claude-chat.wentaozhang1997.workers.dev';
+const QR = 'https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.mjs';   // for the labels, fetched when they are shown
+const SENDING = 2;   // photos going up at once
+const RETRY = [2, 5, 10, 20, 30];   // seconds before sending a photo again after the network failed it
+// localStorage: the session this page signed in with, as the token Small Talk's Worker gave and the
+// account's id and name, apart from Small Talk's own, so signing out of one leaves the other; the last
+// box opened, offered on the list; whether the next photo shows several things; and the label size
+const AUTH = { token: 'move.token', me: 'move.me' };
+const KEY = { last: 'move.last', many: 'move.many', size: 'move.labels' };
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+};
+
+let token = store.get(AUTH.token) || '', me = null;
+try { me = JSON.parse(store.get(AUTH.me)); } catch (e) {}
+if (!token || !me || typeof me.name !== 'string') { token = ''; me = null; }
+
+// What the Worker has, as last loaded, with the photos still going up mixed in: boxes and items by id,
+// and where the photos are
+const state = { boxes: new Map(), items: new Map(), photos: '', loaded: false, loadedAt: 0 };
+// Photos waiting to go up, or going: { shot, local, tries, wait, busy }. `local` is the item shown
+// meanwhile, its thumbnail the one made on the phone.
+const queue = [];
+let sending = 0;
+
+// ---------- small helpers ----------
+const byCode = (a, b) => a.code.localeCompare(b.code, 'zh-Hans-CN', { numeric: true, sensitivity: 'base' }) || a.created - b.created;
+const sortedBoxes = () => [...state.boxes.values()].sort(byCode);
+const itemsIn = (boxId) => [...state.items.values()].filter((i) => (i.box || 'none') === boxId).sort((a, b) => b.created - a.created || a.ord - b.ord);
+// How wide a box's number is, in ems, near enough, for the CSS to size it to fit: a Chinese character
+// is one, a digit or a letter about 0.6
+const emsOf = (code) => Math.max(1, [...code].reduce((w, c) => w + (/[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/.test(c) ? 1 : 0.6), 0)).toFixed(2);
+const thumbOf = (i) => i.local || (i.photo && state.photos ? `${state.photos}${i.photo}-s.jpg` : '');
+const photoOf = (i) => (i.photo && state.photos && !i.uploading ? `${state.photos}${i.photo}.jpg` : i.local || '');
+const firstChar = (s) => [...(s || '？')][0];
+const boxLabel = (b) => (b ? `${b.code}${b.name ? ' · ' + b.name : ''}` : '未装箱');
+
+let toastTimer = 0;
+function toast(text, ms = 3200) {
+  const t = $('toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+// Why an item got no name, as the Worker says it (see workers/move/identify.js)
+const REASONS = {
+  not_configured: 'Worker 还没配置好 Claude 的密钥',
+  busy: 'Claude 正忙',
+  upstream: '连不上 Claude',
+  refused: 'Claude 没有回答这张',
+  incomplete: 'Claude 没有答完',
+  bad_output: 'Claude 的回答读不懂',
+  rate_limited: '拍得太快，还没来得及认',
+  interrupted: '识别中断了',
+  no_photo: '没有照片',
+};
+function reasonOf(info) {
+  if (!info) return '没认出来';
+  if (info.startsWith('nothing:')) return 'Claude 没认出东西' + (info.length > 8 ? '：' + info.slice(8) : '');
+  return REASONS[info] || '没认出来（' + info + '）';
+}
+
+// ---------- talking to the Worker ----------
+const ended = async (res) => res.status === 401 && (await res.clone().json().catch(() => ({}))).error === 'bad_session';
+async function api(method, path, body, wait = 20000) {
+  const res = await fetch(MOVE_ENDPOINT + path, {
+    method,
+    headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(wait),
+  });
+  if (await ended(res)) signOut('登录过期了，请重新登录。', false);
+  return res;
+}
+// The answer's JSON, or { error } saying why there is none
+async function call(method, path, body) {
+  let res;
+  try { res = await api(method, path, body); } catch (e) { return { error: 'offline' }; }
+  if (res.status === 204) return {};
+  const r = await res.json().catch(() => ({}));
+  return res.ok ? r : { error: r.error || 'status_' + res.status };
+}
+const PROBLEMS = {
+  offline: '连不上服务器，检查一下网络。',
+  code_taken: '这个编号已经有箱子用了。',
+  not_empty: '箱子里还有东西，先把它们挪走或删掉。',
+  bad_code: '编号不能空着。',
+  no_box: '这个箱子已经不在了。',
+  not_found: '已经不在了，刷新一下看看。',
+  rate_limited: '太快了，等一分钟再试。',
+  bad_session: '登录过期了，请重新登录。',
+  accounts_unreachable: '登录服务器连不上，等一会儿再试。',
+  too_big: '照片太大了。',
+};
+const problemOf = (e) => PROBLEMS[e] || `出错了：${e}`;
+
+const previews = new Map();   // photo id -> the thumbnail made on this phone, as a data URL
+
+// Everything, from the Worker; the photos still going up stay as they are
+let loading = null;
+function load() {
+  if (loading) return loading;
+  loading = (async () => {
+    const r = await call('GET', '/');
+    if (r.error) {
+      $('loading-msg').textContent = problemOf(r.error);
+      $('retry').hidden = false;
+      return false;
+    }
+    state.boxes = new Map(r.boxes.map((b) => [b.id, b]));
+    const kept = new Map([...state.items].filter(([, i]) => i.uploading));
+    state.items = new Map(r.items.map((i) => [i.id, i]));
+    for (const [id, i] of kept) if (!state.items.has(id)) state.items.set(id, i);
+    // A photo named while this page was away keeps the thumbnail it had here, rather than load it again
+    for (const i of state.items.values()) if (!i.local && i.photo && previews.has(i.photo)) i.local = previews.get(i.photo);
+    state.photos = r.photos;
+    state.loaded = true;
+    state.loadedAt = Date.now();
+    return true;
+  })().finally(() => { loading = null; });
+  return loading;
+}
+
+// While Claude is still naming photos taken before a reload, look again every few seconds
+let watching = 0;
+function watchPending() {
+  clearTimeout(watching);
+  if (![...state.items.values()].some((i) => i.status === 'pending' && !i.uploading)) return;
+  watching = setTimeout(async () => { if (await load()) render(); watchPending(); }, 4000);
+}
+
+// ---------- signing in and out ----------
+const SIGN_IN = {
+  bad_login: '用户名或密码不对。',
+  rate_limited: '试得太快了，等一分钟再试。',
+  not_configured: '闲聊的服务器还没配置好。',
+};
+$('signin-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('si-name').value.trim(), password = $('si-pass').value;
+  const say = (t) => { $('si-msg').textContent = t; };
+  if (!name || !password) return;
+  $('si-go').disabled = true;
+  say('');
+  try {
+    const res = await fetch(CHAT_ENDPOINT + '/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, password }),
+    });
+    const r = await res.json().catch(() => ({}));
+    if (!res.ok || !r.token) return say(SIGN_IN[r.error] || `出错了：${r.error || res.status}`);
+    if (!store.set(AUTH.token, r.token) || !store.set(AUTH.me, JSON.stringify({ id: r.id, name: r.name }))) {
+      store.del(AUTH.token);
+      return say('这个浏览器存不下登录状态：是不是关掉了网站数据？');
+    }
+    token = r.token;
+    me = { id: r.id, name: r.name };
+    $('si-pass').value = '';
+    start();
+  } catch (err) {
+    say('连不上服务器。（在中国大陆，workers.dev 要翻墙才打得开。）');
+  } finally {
+    $('si-go').disabled = false;
+  }
+});
+
+// Signing out ends the session in the cloud too; photos not yet up are lost, so it asks first
+function signOut(msg, tell = true) {
+  if (!token) return;
+  if (tell) fetch(CHAT_ENDPOINT + '/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, keepalive: true }).catch(() => {});
+  if (store.get(AUTH.token) === token) { store.del(AUTH.token); store.del(AUTH.me); }
+  if (me && me.name) $('si-name').value = me.name;
+  token = '';
+  me = null;
+  queue.length = 0;
+  state.boxes = new Map(); state.items = new Map(); state.loaded = false;
+  previews.clear();
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  $('q').value = '';
+  $('si-msg').textContent = msg || '';
+  render();
+}
+$('m-signout').addEventListener('click', () => {
+  $('who').open = false;
+  if (queue.length && !confirm(`还有 ${queue.length} 张照片没传完，退出就没了。确定退出？`)) return;
+  signOut('');
+});
+$('m-reload').addEventListener('click', async () => {
+  $('who').open = false;
+  const ok = await load();
+  if (!token) return;
+  toast(ok ? '已经是最新的了' : '连不上服务器');
+  render();
+});
+// The menu closes when anything else is touched
+document.addEventListener('click', (e) => { if ($('who').open && !e.target.closest('#who')) $('who').open = false; });
+$('m-labels').addEventListener('click', () => { $('who').open = false; });
+
+// ---------- the views ----------
+// The address says what is shown: the boxes (#), one box (#b=<id>, which the labels' QR codes open;
+// #b=none for things in no box), or the labels (#labels). A search shows its results over any of them.
+const VIEWS = ['signin', 'loading', 'home', 'box', 'results', 'labels'];
+function show(view) {
+  for (const v of VIEWS) $('v-' + v).hidden = v !== view;
+  $('bar').hidden = view !== 'box';
+  $('search-box').hidden = $('who').hidden = view === 'signin';
+}
+const openBoxId = () => { const m = location.hash.match(/^#b=([a-z0-9]{10}|none)$/); return m ? m[1] : null; };
+
+function render() {
+  if (!token) {
+    show('signin');
+    if (!$('si-name').value) {
+      // Signed in to Small Talk in this browser: the same name
+      try { const chat = JSON.parse(store.get('chat.me')); if (chat && chat.name) $('si-name').value = chat.name; } catch (e) {}
+    }
+    return;
+  }
+  $('who-name').textContent = me.name + ' ▾';
+  if (!state.loaded) return show('loading');
+  const q = $('q').value.trim();
+  $('q-clear').hidden = !q;
+  if (q) { show('results'); return drawResults(q); }
+  const id = openBoxId();
+  if (id) {
+    if (id !== 'none' && !state.boxes.has(id)) {
+      toast('找不到这个箱子了');
+      return location.replace('#');
+    }
+    show('box');
+    return drawBox(id);
+  }
+  if (location.hash === '#labels') { show('labels'); return drawLabels(); }
+  show('home');
+  drawHome();
+}
+addEventListener('hashchange', () => { scrollTo(0, 0); render(); });
+
+// ---------- all the boxes ----------
+function drawHome() {
+  const boxes = sortedBoxes(), items = [...state.items.values()];
+  const counts = new Map();
+  for (const i of items) counts.set(i.box || 'none', (counts.get(i.box || 'none') || 0) + 1);
+  $('summary').textContent = `${boxes.length} 个箱子 · ${items.length} 样东西`;
+  const last = store.get(KEY.last), lb = last && state.boxes.get(last);
+  $('resume').hidden = !lb;
+  if (lb) {
+    $('resume').href = '#b=' + lb.id;
+    $('resume').innerHTML = `接着装 <span class="num" style="font-size:20px">${esc(lb.code)}</span> <b>${esc(lb.name || '')}</b><span style="margin-left:auto">›</span>`;
+  }
+  const strip = (boxId) => {
+    const these = itemsIn(boxId), shown = these.slice(0, 5);
+    return shown.map((i) => (thumbOf(i) ? `<img loading="lazy" src="${esc(thumbOf(i))}" alt="">` : `<span>${esc(firstChar(i.name))}</span>`)).join('')
+      + (these.length > shown.length ? `<span>+${these.length - shown.length}</span>` : '');
+  };
+  const card = (b) => `<a class="card" href="#b=${b.id}">
+      <span class="tag num" style="--w:${emsOf(b.code)}">${esc(b.code)}</span>
+      <h3>${esc(b.name || KINDS[b.kind])}</h3>
+      <p>${esc([KINDS[b.kind], b.room && '放到' + b.room, `${counts.get(b.id) || 0} 样`].filter(Boolean).join(' · '))}</p>
+      <div class="strip">${strip(b.id)}</div>
+    </a>`;
+  let html = boxes.map(card).join('');
+  if (counts.get('none')) {
+    html += `<a class="card" href="#b=none"><span class="tag none">未装箱</span><h3>还没装箱的</h3><p>${counts.get('none')} 样</p><div class="strip">${strip('none')}</div></a>`;
+  }
+  $('cards').innerHTML = html
+    || `<div class="empty"><p>还没有箱子。先建一个，给它一个编号（写在箱子上的那个），然后把装进去的东西一样一样拍下来。</p><button class="btn primary" type="button" data-new-box>＋ 新箱子</button></div>`;
+}
+$('new-box').addEventListener('click', () => openBoxForm(null));
+$('cards').addEventListener('click', (e) => { if (e.target.closest('[data-new-box]')) openBoxForm(null); });
+
+// ---------- one box ----------
+function drawBox(id) {
+  const box = id === 'none' ? null : state.boxes.get(id);
+  if (box) store.set(KEY.last, id);
+  const items = itemsIn(id);
+  $('boxhead').innerHTML = box
+    ? `<span class="tag num" style="--w:${emsOf(box.code)}">${esc(box.code)}</span>
+       <div><h2>${esc(box.name || KINDS[box.kind])}</h2>
+       <p>${esc([KINDS[box.kind], box.room && '放到' + box.room, `${items.length} 样`].filter(Boolean).join(' · '))}</p>
+       ${box.note ? `<p class="note">${esc(box.note)}</p>` : ''}</div>
+       <button class="btn" type="button" id="edit-box">编辑</button>`
+    : `<span class="tag none" style="font-size:16px">未装箱</span><div><h2>还没装箱的</h2><p>${items.length} 样 · 打开一样，给它选个箱子</p></div><span></span>`;
+  if (box) $('edit-box').addEventListener('click', () => openBoxForm(box.id));
+  const tile = (i) => {
+    const busy = i.uploading || i.status === 'pending', failed = i.status === 'failed' || i.sendError;
+    const label = i.uploading ? (i.waiting ? '等网络…' : '上传中…') : i.status === 'pending' ? '识别中…' : failed && !i.name ? (i.sendError ? '没传上' : '没认出来，点这里命名') : i.name;
+    const t = thumbOf(i);
+    return `<button type="button" class="tile${busy ? ' busy' : ''}${failed && !i.name ? ' failed' : ''}" data-item="${i.id}">
+      ${t ? `<span class="ph"><img loading="lazy" src="${esc(t)}" alt=""></span>` : `<span class="ph text">${esc(firstChar(i.name))}</span>`}
+      <span class="nm">${esc(label)}</span></button>`;
+  };
+  $('tiles').innerHTML = items.length ? items.map(tile).join('')
+    : `<div class="empty" style="grid-column:1/-1"><p>${box ? '这箱还是空的。' : ''}点下面的「拍照」，把要装进去的东西一样一样拍下来，Claude 会认出是什么。</p>
+       <p class="hint">一堆小东西可以摊开拍一张，先选「多件」。也可以先用相机连拍，再从「相册」一次选好几张。</p></div>`;
+  drawQueue();
+}
+$('tiles').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-item]');
+  if (!t) return;
+  const it = state.items.get(t.dataset.item);
+  if (!it) return;
+  if (it.sendError) {
+    if (confirm(`这张照片没传上：${it.sendError}\n从列表里去掉它吗？`)) { state.items.delete(it.id); render(); }
+    return;
+  }
+  if (it.uploading) return toast('还在上传，等一下');
+  if (it.status === 'pending') return toast('Claude 还在认，等几秒');
+  openItem(it.id);
+});
+$('add-typed').addEventListener('click', () => openItem(null, openBoxId()));
+
+function drawQueue() {
+  const n = queue.length, waiting = queue.filter((j) => !j.busy && j.wait > Date.now()).length;
+  $('queue').hidden = !n;
+  $('queue').textContent = !n ? '' : waiting === n ? `网络不好，${n} 张照片等会儿接着传` : `正在上传 ${n} 张照片…`;
+}
+
+// ---------- taking photos into a box ----------
+const isMany = () => store.get(KEY.many) === '1';
+function drawMany() {
+  for (const b of document.querySelectorAll('.seg button')) b.setAttribute('aria-pressed', String((b.dataset.many === '1') === isMany()));
+}
+document.querySelector('.seg').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  store.set(KEY.many, b.dataset.many);
+  drawMany();
+  toast(b.dataset.many === '1' ? '下一张拍的是好几样东西：Claude 会一样一样列出来' : '下一张拍的是一样东西', 2400);
+});
+$('shoot').addEventListener('click', () => $('cam').click());
+$('pick').addEventListener('click', () => $('lib').click());
+for (const input of [$('cam'), $('lib')]) {
+  input.addEventListener('change', () => {
+    const files = [...input.files];
+    input.value = '';
+    take(files);
+  });
+}
+
+// A photo is made small on the phone (see move/move.js), shown in the box at once, and sent; the page
+// can take the next one meanwhile
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('unreadable')); };
+    img.src = url;
+  });
+}
+function canvasOf(img, edge) {
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, edge / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * k));
+  c.height = Math.max(1, Math.round(h * k));
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';   // a transparent PNG's background becomes white, not black
+  g.fillRect(0, 0, c.width, c.height);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+const base64 = (dataUrl) => dataUrl.slice(dataUrl.indexOf(',') + 1);
+async function shrink(file) {
+  const img = await loadImage(file);
+  const big = canvasOf(img, PHOTO_EDGE), small = canvasOf(big, THUMB_EDGE);
+  let image = big.toDataURL('image/jpeg', 0.82);
+  if (image.length > MAX_PHOTO) image = big.toDataURL('image/jpeg', 0.6);
+  let thumb = small.toDataURL('image/jpeg', 0.72);
+  if (thumb.length > MAX_THUMB) thumb = small.toDataURL('image/jpeg', 0.5);
+  big.width = big.height = small.width = small.height = 0;   // gives back the memory at once, which iOS keeps short
+  if (base64(image).length > MAX_PHOTO) throw new Error('too big');
+  return { image: base64(image), thumb: base64(thumb), preview: thumb };
+}
+
+async function take(files) {
+  const box = openBoxId();
+  if (!files.length || !box) return;
+  const many = isMany(), boxId = box === 'none' ? null : box;
+  let bad = 0;
+  for (const file of files) {
+    let s;
+    try { s = await shrink(file); } catch (e) { bad++; continue; }
+    const shot = { photo: newId(ID_LENGTH.photo), item: newId(ID_LENGTH.item), box: boxId, image: s.image, thumb: s.thumb, many };
+    const now = Date.now();
+    const local = { id: shot.item, box: boxId, photo: shot.photo, name: '', keywords: [], note: '', status: '', info: '', ord: 0, created: now, updated: now, local: s.preview, uploading: true };
+    previews.set(shot.photo, s.preview);
+    state.items.set(local.id, local);
+    queue.push({ shot, local, tries: 0, wait: 0, busy: false });
+    pump();
+  }
+  if (bad) toast(bad === 1 ? '有一张照片读不了，换一张试试' : `有 ${bad} 张照片读不了`);
+}
+
+function pump() {
+  while (sending < SENDING) {
+    const job = queue.find((j) => !j.busy && j.wait <= Date.now());
+    if (!job) break;
+    job.busy = true;
+    sending++;
+    send(job).finally(() => { job.busy = false; sending--; pump(); refresh(); });
+  }
+  refresh();
+}
+// Redraws what shows the photos going up, as a box, the list or search results; not the labels
+function refresh() {
+  if (token && state.loaded && $('v-labels').hidden) render();
+}
+
+// Sends a photo; Claude's names come back in the same answer. Sent again after a network failure, it
+// is the same photo with the same ids, so the Worker keeps it once.
+async function send(job) {
+  let res;
+  job.local.waiting = false;
+  try {
+    res = await api('POST', '/shots', job.shot, 150000);
+  } catch (e) {
+    return later(job);
+  }
+  if (!token) return;
+  if (res.status >= 500 || res.status === 429) return later(job);
+  const r = await res.json().catch(() => ({}));
+  const at = queue.indexOf(job);
+  if (at >= 0) queue.splice(at, 1);
+  if (!res.ok || !Array.isArray(r.items)) {
+    job.local.sendError = problemOf(r.error || 'status_' + res.status);
+    return;
+  }
+  state.items.delete(job.local.id);
+  for (const it of r.items) state.items.set(it.id, { ...it, local: job.local.local });
+  const failed = r.items.find((i) => i.status === 'failed');
+  if (failed) toast('有一张没认出来：' + reasonOf(failed.info));
+  watchPending();
+}
+function later(job) {
+  job.tries++;
+  job.wait = Date.now() + RETRY[Math.min(job.tries, RETRY.length) - 1] * 1000;
+  job.local.waiting = true;
+  setTimeout(pump, job.wait - Date.now() + 50);
+}
+addEventListener('online', () => { for (const j of queue) j.wait = 0; pump(); });
+// Leaving with photos not yet up loses them
+addEventListener('beforeunload', (e) => { if (queue.length) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- an item ----------
+let editing = null;   // the item open in the dialog; null for one being typed in
+let typingInto = null;
+function boxOptions(selected) {
+  return sortedBoxes().map((b) => `<option value="${b.id}"${b.id === selected ? ' selected' : ''}>${esc(boxLabel(b))}</option>`).join('')
+    + `<option value="none"${!selected ? ' selected' : ''}>未装箱</option>`;
+}
+function openItem(id, intoBox) {
+  const it = id ? state.items.get(id) : null;
+  editing = it;
+  typingInto = it ? null : (intoBox === 'none' ? null : intoBox);
+  $('item-title').textContent = it ? (it.name || '没认出来的东西') : '打字记一样';
+  const photo = it && photoOf(it);
+  $('item-photo').hidden = !photo;
+  if (photo) $('item-photo').firstElementChild.src = photo;
+  else $('item-photo').firstElementChild.removeAttribute('src');
+  const info = it && (it.status === 'failed' ? reasonOf(it.info) : it.info ? 'Claude：' + it.info : '');
+  $('item-info').hidden = !info;
+  $('item-info').textContent = info || '';
+  $('item-info').classList.toggle('bad', !!it && it.status === 'failed');
+  const others = it && it.photo ? [...state.items.values()].filter((o) => o.photo === it.photo && o.id !== it.id) : [];
+  $('item-siblings').hidden = !others.length;
+  $('item-siblings').innerHTML = others.length ? '同一张照片里还有：' + others.map((o) => `<button type="button" data-sibling="${o.id}">${esc(o.name || '没认出来的')}</button>`).join('、') : '';
+  $('item-name').value = it ? it.name : '';
+  $('item-keywords').value = it ? it.keywords.join('，') : '';
+  $('item-note').value = it ? it.note : '';
+  $('item-box').innerHTML = boxOptions(it ? it.box : typingInto);
+  $('item-msg').textContent = '';
+  $('item-delete').hidden = !it;
+  $('item-look').hidden = !(it && it.photo);
+  $('item-dlg').showModal();
+  if (!it || it.status === 'failed') $('item-name').focus();
+}
+$('item-siblings').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sibling]');
+  if (!b) return;
+  $('item-dlg').close();
+  openItem(b.dataset.sibling);
+});
+$('item-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const say = (t) => { $('item-msg').textContent = t; };
+  const name = tidy($('item-name').value, LIMITS.name);
+  const box = $('item-box').value === 'none' ? null : $('item-box').value;
+  const fields = { name, keywords: keywordsOf($('item-keywords').value), note: $('item-note').value, box };
+  if (!editing && !name) return say('写个名称吧。');
+  $('item-save').disabled = true;
+  const r = editing ? await call('PUT', '/items/' + editing.id, fields) : await call('POST', '/items', { id: newId(ID_LENGTH.item), ...fields });
+  $('item-save').disabled = false;
+  if (r.error) return say(problemOf(r.error));
+  const before = editing && state.items.get(editing.id);
+  state.items.set(r.item.id, { ...r.item, local: before && before.local });
+  $('item-dlg').close();
+  if (editing && before && before.box !== r.item.box) toast(`挪到了「${boxLabel(state.boxes.get(r.item.box))}」`);
+  render();
+});
+$('item-delete').addEventListener('click', async () => {
+  if (!editing || !confirm(`删掉「${editing.name || '这样东西'}」？`)) return;
+  const r = await call('DELETE', '/items/' + editing.id);
+  if (r.error) return void ($('item-msg').textContent = problemOf(r.error));
+  state.items.delete(editing.id);
+  $('item-dlg').close();
+  render();
+});
+// Claude looks at the photo again and fills in the name and the search words; nothing is saved until 保存
+$('item-look').addEventListener('click', async () => {
+  if (!editing) return;
+  const b = $('item-look'), was = b.textContent;
+  b.disabled = true;
+  b.textContent = 'Claude 在看…';
+  let r;
+  try {
+    const res = await api('POST', `/items/${editing.id}/look`, {}, 120000);
+    r = await res.json().catch(() => ({}));
+    if (!res.ok && !r.error) r = { error: 'status_' + res.status };
+  } catch (e) {
+    r = { error: 'offline' };
+  }
+  if (!token) return;
+  b.disabled = false;
+  b.textContent = was;
+  if (r.error) {
+    $('item-info').hidden = false;
+    $('item-info').classList.add('bad');
+    $('item-info').textContent = PROBLEMS[r.error] ? problemOf(r.error) : reasonOf(r.error);
+    return;
+  }
+  $('item-name').value = r.name;
+  $('item-keywords').value = r.keywords.join('，');
+  $('item-info').hidden = false;
+  $('item-info').classList.remove('bad');
+  $('item-info').textContent = 'Claude 重新看了一遍' + (r.note ? '：' + r.note : '') + '。没问题就点保存。';
+});
+
+// ---------- a box ----------
+let boxEditing = null;
+function nextCode() {
+  let top = 0;
+  for (const b of state.boxes.values()) if (/^\d{1,6}$/.test(b.code)) top = Math.max(top, Number(b.code));
+  return String(top + 1);
+}
+function openBoxForm(id) {
+  const b = id ? state.boxes.get(id) : null;
+  boxEditing = b;
+  $('box-title').textContent = b ? '编辑箱子' : '新箱子';
+  $('box-code').value = b ? b.code : nextCode();
+  $('box-kind').innerHTML = Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${(b ? b.kind : 'carton') === k ? ' selected' : ''}>${v}</option>`).join('');
+  $('box-name').value = b ? b.name : '';
+  $('box-room').value = b ? b.room : '';
+  $('box-note').value = b ? b.note : '';
+  $('box-msg').textContent = '';
+  $('box-delete').hidden = !b;
+  $('box-dlg').showModal();
+  $('box-name').focus();
+}
+$('box-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fields = { code: tidy($('box-code').value, LIMITS.code), name: $('box-name').value, kind: $('box-kind').value, room: $('box-room').value, note: $('box-note').value };
+  if (!fields.code) return void ($('box-msg').textContent = problemOf('bad_code'));
+  $('box-save').disabled = true;
+  const r = boxEditing ? await call('PUT', '/boxes/' + boxEditing.id, fields) : await call('POST', '/boxes', { id: newId(ID_LENGTH.box), ...fields });
+  $('box-save').disabled = false;
+  if (r.error) return void ($('box-msg').textContent = problemOf(r.error));
+  state.boxes.set(r.box.id, r.box);
+  $('box-dlg').close();
+  if (!boxEditing) location.hash = '#b=' + r.box.id;
+  else render();
+});
+$('box-delete').addEventListener('click', async () => {
+  if (!boxEditing) return;
+  if (itemsIn(boxEditing.id).length) return void ($('box-msg').textContent = problemOf('not_empty'));
+  if (!confirm(`删掉箱子「${boxLabel(boxEditing)}」？`)) return;
+  const r = await call('DELETE', '/boxes/' + boxEditing.id);
+  if (r.error) return void ($('box-msg').textContent = problemOf(r.error));
+  state.boxes.delete(boxEditing.id);
+  if (store.get(KEY.last) === boxEditing.id) store.del(KEY.last);
+  $('box-dlg').close();
+  location.hash = '#';
+});
+for (const d of [$('item-dlg'), $('box-dlg')]) {
+  d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
+}
+
+// ---------- search ----------
+// Every word typed must be in the item's name, search words or note, or in its box's number, name or
+// room; things matched by their own words come first, then those matched by their box
+const norm = (s) => String(s ?? '').toLowerCase();
+function drawResults(q) {
+  const words = norm(q).split(/\s+/).filter(Boolean);
+  const has = (text) => words.every((w) => text.includes(w));
+  const boxText = (b) => (b ? norm([b.code, b.name, b.room, b.note, KINDS[b.kind]].join(' ')) : '未装箱');
+  const boxes = sortedBoxes().filter((b) => has(boxText(b)));
+  const own = [], byBox = [];
+  for (const i of state.items.values()) {
+    const mine = norm([i.name, i.keywords.join(' '), i.note].join(' '));
+    if (has(mine)) own.push(i);
+    else if (has(mine + ' ' + boxText(state.boxes.get(i.box)))) byBox.push(i);
+  }
+  const newest = (a, b) => b.created - a.created || a.ord - b.ord;
+  const items = [...own.sort(newest), ...byBox.sort(newest)].slice(0, 200);
+  const where = (i) => {
+    const b = state.boxes.get(i.box);
+    return b ? `<span class="where"><span class="num">${esc(b.code)}</span>${esc([b.name, b.room && '放到' + b.room].filter(Boolean).join(' · '))}</span>` : '<span class="where">未装箱</span>';
+  };
+  const hit = (i) => `<button type="button" class="hit" data-item="${i.id}">
+      <span class="ph">${thumbOf(i) ? `<img loading="lazy" src="${esc(thumbOf(i))}" alt="">` : esc(firstChar(i.name))}</span>
+      <span><b>${esc(i.name || (i.uploading ? '上传中…' : i.status === 'pending' ? '识别中…' : '没认出来的东西'))}</b>
+      ${i.keywords.length ? `<small>${esc(i.keywords.join('、'))}</small>` : ''}${where(i)}</span></button>`;
+  const boxHit = (b) => `<a class="hit" href="#b=${b.id}"><span class="ph num" style="--w:${emsOf(b.code)}">${esc(b.code)}</span>
+      <span><b>${esc(b.name || KINDS[b.kind])}</b><small>${esc([KINDS[b.kind], b.room && '放到' + b.room, `${itemsIn(b.id).length} 样`].filter(Boolean).join(' · '))}</small></span></a>`;
+  let html = '';
+  if (items.length) html += `<h2>${items.length} 样东西</h2>` + items.map(hit).join('');
+  if (boxes.length) html += `<h2>箱子</h2>` + boxes.map(boxHit).join('');
+  $('v-results').innerHTML = html || `<div class="empty"><p>没找到「${esc(q)}」。</p><p class="hint">换个说法试试：类别（电器、文件）、英文名、品牌或者颜色。</p></div>`;
+}
+$('q').addEventListener('input', render);
+$('q').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('q').value = ''; render(); } if (e.key === 'Enter') $('q').blur(); });
+$('q-clear').addEventListener('click', () => { $('q').value = ''; render(); $('q').focus(); });
+$('v-results').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-item]');
+  if (!t) {
+    if (e.target.closest('a.hit')) { $('q').value = ''; render(); }   // a box opens in place of the results
+    return;
+  }
+  const it = state.items.get(t.dataset.item);
+  if (it && !it.uploading && !it.sendError && it.status !== 'pending') openItem(it.id);
+});
+
+// ---------- labels ----------
+// One label a box: its number large, its name, the room it goes to, and a QR code of this page's
+// address with the box's id (#b=<id>), which a phone's camera opens. The id, unlike the number, never
+// changes, so a label goes on working after the box is renumbered.
+let qrcode = null;
+const labelPicked = new Set();
+const labelsSeen = new Set();
+async function drawLabels() {
+  const boxes = sortedBoxes();
+  for (const b of boxes) if (!labelsSeen.has(b.id)) { labelPicked.add(b.id); labelsSeen.add(b.id); }   // new boxes start ticked
+  const size = ['2', '4', '8'].includes(store.get(KEY.size)) ? store.get(KEY.size) : '4';
+  $('l-size').value = size;
+  $('l-boxes').innerHTML = boxes.length ? boxes.map((b) => `<label><input type="checkbox" data-box="${b.id}"${labelPicked.has(b.id) ? ' checked' : ''}><span class="num">${esc(b.code)}</span>${esc(b.name || '')}</label>`).join('')
+    : '<p class="hint">还没有箱子。</p>';
+  const chosen = boxes.filter((b) => labelPicked.has(b.id));
+  $('l-print').disabled = !chosen.length;
+  const sheet = $('sheet');
+  sheet.className = 'sheet s' + size;
+  if (!qrcode) {
+    try { ({ qrcode } = await import(QR)); } catch (e) { sheet.innerHTML = '<p class="msg">二维码的程序加载不了，检查一下网络。</p>'; return; }
+  }
+  const base = location.origin + location.pathname;
+  sheet.innerHTML = chosen.map((b) => `<div class="label">
+      <div class="l-num num" style="--w:${emsOf(b.code)}">${esc(b.code)}</div>
+      <div class="l-text">
+        ${b.name ? `<div class="l-name">${esc(b.name)}</div>` : ''}
+        ${b.room ? `<div class="l-room">放到：${esc(b.room)}</div>` : ''}
+        <div class="l-kind">${esc(KINDS[b.kind])} · 装箱单</div>
+      </div>
+      <div class="l-qr">${qrSvg(base + '#b=' + b.id)}<small>扫码看箱里有什么</small></div>
+    </div>`).join('');
+  fitSheet();
+}
+// On a screen narrower than the labels, they are shown smaller; they print at their size
+function fitSheet() {
+  const sheet = $('sheet');
+  sheet.style.zoom = '';
+  const room = sheet.parentElement.clientWidth - 32, wide = sheet.scrollWidth;
+  if (wide > room && room > 0) sheet.style.zoom = String(room / wide);
+}
+addEventListener('resize', () => { if (!$('v-labels').hidden) fitSheet(); });
+function qrSvg(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+  return `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges" role="img" aria-label="二维码"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+$('l-boxes').addEventListener('change', (e) => {
+  const c = e.target.closest('[data-box]');
+  if (!c) return;
+  if (c.checked) labelPicked.add(c.dataset.box); else labelPicked.delete(c.dataset.box);
+  drawLabels();
+});
+$('l-size').addEventListener('change', () => { store.set(KEY.size, $('l-size').value); drawLabels(); });
+$('l-all').addEventListener('click', () => { for (const b of state.boxes.keys()) labelPicked.add(b); drawLabels(); });
+$('l-none').addEventListener('click', () => { labelPicked.clear(); drawLabels(); });
+$('l-print').addEventListener('click', () => print());
+
+// ---------- start ----------
+// Coming back to the page, as after packing on another phone, shows what changed meanwhile
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && token && !queue.length && Date.now() - state.loadedAt > 15000) {
+    if (await load()) render();
+  }
+});
+// Signing in or out in another tab: this one follows
+addEventListener('storage', (e) => { if (e.key === AUTH.token && (e.newValue || '') !== token && !queue.length) location.reload(); });
+
+async function start() {
+  drawMany();
+  $('loading-msg').textContent = '正在加载…';
+  $('retry').hidden = true;
+  render();
+  if (await load()) { render(); watchPending(); }
+}
+$('retry').addEventListener('click', start);
+if (token) start(); else render();
+</script>
+</body>
+</html>

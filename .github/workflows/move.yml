@@ -1,0 +1,52 @@
+# Deploys the server behind 装箱单 Packing List (wentaoz.com/move/): the Cloudflare Worker in workers/move,
+# which keeps each user's boxes and photos and has Claude name what is in them. It signs people in with
+# 闲聊 Small Talk's accounts, so the claude-chat Worker must have been deployed before it (see
+# claude-chat.yml). Needs the same repository secrets as the chat: CLOUDFLARE_API_TOKEN,
+# CLOUDFLARE_ACCOUNT_ID and ANTHROPIC_API_KEY, or CHAT_ANTHROPIC_API_KEY in its place when the chat has a
+# key of its own; until they are set it does nothing. The key is uploaded to the Worker on every
+# deploy, so to change it, update the repository secret and run this again.
+name: Packing list server
+
+on:
+  push:
+    branches: [main]
+    paths: ['workers/move/**', 'move/move.js', 'chat/chat.js', '.github/workflows/move.yml']
+  workflow_dispatch:        # and on demand, from the Actions tab
+
+permissions:
+  contents: read
+
+concurrency: move
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ANTHROPIC_API_KEY: ${{ secrets.CHAT_ANTHROPIC_API_KEY || secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: Wait for the secrets
+        if: env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == '' || env.ANTHROPIC_API_KEY == ''
+        run: echo "::notice::Add CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and ANTHROPIC_API_KEY as repository secrets to deploy the packing list server."
+
+      - uses: actions/checkout@v4
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ANTHROPIC_API_KEY != ''
+
+      - uses: actions/setup-node@v4
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ANTHROPIC_API_KEY != ''
+        with:
+          node-version: 22
+
+      - name: Deploy with the key, and show the server's address in the run summary
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ANTHROPIC_API_KEY != ''
+        working-directory: workers/move
+        shell: bash
+        run: |
+          npm ci --no-audit --no-fund
+          secrets="$RUNNER_TEMP/move-secrets.json"
+          trap 'rm -f "$secrets"' EXIT
+          jq -n --arg key "$ANTHROPIC_API_KEY" '{ANTHROPIC_API_KEY: $key}' > "$secrets"
+          npx wrangler deploy --secrets-file "$secrets" | tee deploy.log
+          url=$(grep -o 'https://[a-z0-9.-]*\.workers\.dev' deploy.log | head -n 1)
+          echo "::notice title=Packing list server address (MOVE_ENDPOINT in move/index.html)::$url"
