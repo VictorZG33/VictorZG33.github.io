@@ -1,12 +1,12 @@
 {
- "updated": "2026-12-10",
+ "updated": "2026-12-11",
  "since": "2026-10-23",
- "total": 147,
+ "total": 148,
  "countries": [
   {
    "code": "US",
    "name": "United States",
-   "count": 136,
+   "count": 137,
    "lat": 38,
    "lon": -97
   },
