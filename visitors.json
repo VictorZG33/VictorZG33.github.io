@@ -1,12 +1,12 @@
 {
- "updated": "2026-12-13",
+ "updated": "2026-12-15",
  "since": "2026-10-23",
- "total": 153,
+ "total": 155,
  "countries": [
   {
    "code": "US",
    "name": "United States",
-   "count": 142,
+   "count": 143,
    "lat": 38,
    "lon": -97
   },
@@ -44,6 +44,13 @@
    "count": 1,
    "lat": 45.17,
    "lon": 15.5
+  },
+  {
+   "code": "SG",
+   "name": "Singapore",
+   "count": 1,
+   "lat": 1.37,
+   "lon": 103.8
   }
  ]
 }
