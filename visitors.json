@@ -1,12 +1,12 @@
 {
- "updated": "2026-12-29",
+ "updated": "2026-12-30",
  "since": "2026-10-23",
- "total": 177,
+ "total": 182,
  "countries": [
   {
    "code": "US",
    "name": "United States",
-   "count": 155,
+   "count": 157,
    "lat": 38,
    "lon": -97
   },
@@ -18,6 +18,13 @@
    "lon": 5.75
   },
   {
+   "code": "BR",
+   "name": "Brazil",
+   "count": 3,
+   "lat": -10,
+   "lon": -55
+  },
+  {
    "code": "VN",
    "name": "Vietnam",
    "count": 3,
@@ -25,18 +32,18 @@
    "lon": 107.83
   },
   {
-   "code": "BR",
-   "name": "Brazil",
-   "count": 2,
-   "lat": -10,
-   "lon": -55
-  },
-  {
    "code": "CA",
    "name": "Canada",
    "count": 2,
    "lat": 60,
    "lon": -95
+  },
+  {
+   "code": "ES",
+   "name": "Spain",
+   "count": 2,
+   "lat": 40,
+   "lon": -4
   },
   {
    "code": "SA",
